@@ -15,7 +15,7 @@ def download_matrix(group, name, output):
     if target.exists():
         print(f'  Already exists: {target}')
         return True
-    url = f'https://sparse-files.engr.tamu.edu/MM/{group}/{name}.tar.gz'
+    url = f'https://sparse.tamu.edu/MM/{group}/{name}.tar.gz'
     try:
         with tempfile.TemporaryDirectory(dir=output, prefix='.download-') as temp:
             archive = Path(temp) / f'{name}.tar.gz'
