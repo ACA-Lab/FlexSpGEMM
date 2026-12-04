@@ -22,3 +22,13 @@ src/benchmarks/double_wmma_benchmark.cu
 tmp*
 # *test
 !/data/test/bundle1.mtx
+
+# Local benchmark and build output
+/logs/
+/other_spgemm_methods/spECK/obj/
+/other_spgemm_methods/spECK/speck
+/other_spgemm_methods/TileSpGEMM/src/test
+/other_spgemm_methods/TileSpGEMM/data/mem-cost.csv
+/other_spgemm_methods/TileSpGEMM/data/preprocessing.csv
+/other_spgemm_methods/TileSpGEMM/data/results_tile.csv
+/other_spgemm_methods/TileSpGEMM/data/step_runtime.csv
