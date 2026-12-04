@@ -2474,7 +2474,7 @@ __global__ void tile_spgemm_step4_cuda_dns_kernel_adaptive_warp(int *d_blkrowptr
     __shared__ int s_matched_posb[total_threads / THREADS_USED * SPECULATIVE_INTERSECTION];
     __shared__ int s_matchedcnt[total_threads / THREADS_USED];
 
-    const int c_tile_lane_id = (TILE_SIZE_M - 1) & threadIdx.x;
+    const int c_tile_lane_id = (THREADS_USED - 1) & threadIdx.x;
     const int warp_lane_id = (WARP_SIZE - 1) & threadIdx.x;
 
     int *s_matched_posa_local = &s_matched_posa[local_warp_id * SPECULATIVE_INTERSECTION];
@@ -2614,7 +2614,7 @@ __global__ void tile_spgemm_step4_cuda_dns_kernel_adaptive_warp(int *d_blkrowptr
 #pragma unroll
                 for (int c_adaptwarp_idx = c_tile_lane_id; c_adaptwarp_idx < TILE_SIZE_M; c_adaptwarp_idx += THREADS_USED){   
                     TILE_CSR_PTR_TYPE offseta_start = d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx];
-                    TILE_CSR_PTR_TYPE offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
+                    const int offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
 
                     for (int i = offseta_start; i < offseta_end; i++)
                     {
@@ -2732,11 +2732,11 @@ __device__ __forceinline__ void bitmask_tile_to_dense(
             ValueT out_val = ValueT(0);
             MaskType mask = bitmasks[target_row];
             
-            MaskType current_bit = static_cast<MaskType>(1) << bit_idx;
+            MaskType current_bit = static_cast<MaskType>(1) << (BITS_PER_MASK - bit_idx - 1);
             
             if (mask & current_bit) {
-                MaskType lower_mask = current_bit - 1;
-                int local_offset = __popc(static_cast<unsigned int>(mask & lower_mask));
+                const unsigned int higher_mask = bit_idx == 0 ? 0u : (0xffffffffu << (BITS_PER_MASK - bit_idx));
+                int local_offset = __popc(static_cast<unsigned int>(mask & higher_mask));
                 int val_offset   = static_cast<int>(rowPtr[target_row]);
                 
                 out_val = values[val_offset + local_offset];
@@ -3045,7 +3045,7 @@ __global__ void tile_spgemm_step4_cuda_dns_kernel_fp16_tensor_core(int *d_blkrow
 #pragma unroll
                 for (int row = lane_id; row < TILE_SIZE_M; row += WARP_SIZE) {
                     TILE_CSR_PTR_TYPE offseta_start = d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + row];
-                    TILE_CSR_PTR_TYPE offseta_end = row == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + row + 1];
+                    const int offseta_end = row == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + row + 1];
 
                     for (int i = offseta_start; i < offseta_end; i++)
                     {
@@ -3432,7 +3432,7 @@ __global__ void tile_spgemm_step4_cuda_dns_kernel_shared_slot(int *d_blkrowptrA,
 #pragma unroll
                 for (int c_adaptwarp_idx = lane_id; c_adaptwarp_idx < TILE_SIZE_M; c_adaptwarp_idx += WARP_SIZE){   
                     TILE_CSR_PTR_TYPE offseta_start = d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx];
-                    TILE_CSR_PTR_TYPE offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
+                    const int offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
 
                     for (int i = offseta_start; i < offseta_end; i++)
                     {
@@ -3708,7 +3708,7 @@ __global__ void tile_spgemm_step4_cuda_dns_kernel_tensor_core_no_slot(int *d_blk
 #pragma unroll
                 for (int c_adaptwarp_idx = lane_id; c_adaptwarp_idx < TILE_SIZE_M; c_adaptwarp_idx += WARP_SIZE){   
                     TILE_CSR_PTR_TYPE offseta_start = d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx];
-                    TILE_CSR_PTR_TYPE offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
+                    const int offseta_end = c_adaptwarp_idx == TILE_SIZE_M - 1 ? nnztotala : d_blkcsr_Ptr_A[(abase + posa) * TILE_SIZE_M + c_adaptwarp_idx + 1];
 
                     for (int i = offseta_start; i < offseta_end; i++)
                     {
