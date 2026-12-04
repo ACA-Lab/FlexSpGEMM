@@ -18,7 +18,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 REP = ['m_t1', 'pdb1HYS', 'ship_001', 'x104', 'torso1', 'nd24k', 'af_shell10',
        'human_gene2', 'case39', 'pkustk12', 'gupta3', 'TSOPF_FS_b300_c2']
 FIVE = ['torso1', 'nd24k', 'gupta3', 'human_gene2', 'TSOPF_FS_b300_c2']

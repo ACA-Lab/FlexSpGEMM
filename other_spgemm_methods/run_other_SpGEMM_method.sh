@@ -10,55 +10,11 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 DATASET_DIR="$PROJECT_ROOT/data/test/"
 DATASET_T_DIR="$PROJECT_ROOT/data/mtx_T"
-HSMU_LOG_DIR="$SCRIPT_DIR/logs/HSMU/"
 spECK_LOG_DIR="$SCRIPT_DIR/logs/spECK/"
 TileSpGEMM_LOG_DIR="$SCRIPT_DIR/logs/TileSpGEMM/"
-mkdir -p "$HSMU_LOG_DIR"
 mkdir -p "$spECK_LOG_DIR"
 mkdir -p "$TileSpGEMM_LOG_DIR"
 TIMEOUT_SECONDS=150
-
-cd HSMU-SpGEMM_AA/evaluation/script
-rm -rf ./test
-make
-
-echo "Running HSMU-SpGEMM_AA..."
-find "$DATASET_DIR" -name "*.mtx" -type f | sort | while read -r mtx_file; do
-    base_name_=$(basename "$mtx_file" .mtx)
-
-    echo "Run: ${base_name_}"
-    timeout $TIMEOUT_SECONDS ./test "$mtx_file" > "$HSMU_LOG_DIR/AA/${base_name_}.log"
-
-    exit_code=$?
-    if [ $exit_code -eq 124 ]; then
-        echo "Warn: Time out(Up to $(($TIMEOUT_SECONDS/60)) minutes), Skip"
-        continue
-    elif [ $exit_code -ne 0 ]; then
-        echo "Warn: Run error, exit code: $exit_code"
-        continue
-    fi
-done
-
-cd "$SCRIPT_DIR/HSMU-SpGEMM_AAT/evaluation/script"
-rm -rf ./test
-make
-
-echo "Running HSMU-SpGEMM_AAT..."
-find "$DATASET_DIR" -name "*.mtx" -type f | sort | while read -r mtx_file; do
-    base_name_=$(basename "$mtx_file" .mtx)
-
-    echo "Run: ${base_name_}"
-    timeout $TIMEOUT_SECONDS ./test "$mtx_file" > "$HSMU_LOG_DIR/AAT/${base_name_}.log"
-
-    exit_code=$?
-    if [ $exit_code -eq 124 ]; then
-        echo "Warn: Time out(Up to $(($TIMEOUT_SECONDS/60)) minutes), Skip"
-        continue
-    elif [ $exit_code -ne 0 ]; then
-        echo "Warn: Run error, exit code: $exit_code"
-        continue
-    fi
-done
 
 cd "$SCRIPT_DIR/spECK"
 rm -rf ./speck
