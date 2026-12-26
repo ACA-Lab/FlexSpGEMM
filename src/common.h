@@ -1,4 +1,4 @@
-// #pragma once
+#pragma once
 
 #include <time.h>
 #include <stdio.h>
@@ -23,10 +23,9 @@
 #define cudaThreadSynchronize cudaDeviceSynchronize
 #endif
 #else
-#include "cuda_fp16.h"
+#include <cuda_fp16.h>
 #endif
 
-#include "utils.h"
 
 #ifndef MAT_VAL_TYPE
 #define MAT_VAL_TYPE double

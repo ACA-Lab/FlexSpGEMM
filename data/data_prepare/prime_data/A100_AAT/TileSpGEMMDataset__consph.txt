@@ -1,1 +1,0 @@
-# SYMMETRIC_SKIP: consph is symmetric, AAT skipped

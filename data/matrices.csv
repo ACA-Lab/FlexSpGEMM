@@ -1,0 +1,143 @@
+matrix,url,figures,slabs
+mult_dcop_03,https://sparse.tamu.edu/MM/Sandia/mult_dcop_03.tar.gz,,1 1 1 1 1 1 1 1 1
+mult_dcop_01,https://sparse.tamu.edu/MM/Sandia/mult_dcop_01.tar.gz,,1 1 1 1 1 1 1 1 1
+mult_dcop_02,https://sparse.tamu.edu/MM/Sandia/mult_dcop_02.tar.gz,,1 1 1 1 1 1 1 1 1
+vsp_south31_slptsk,https://sparse.tamu.edu/MM/DIMACS10/vsp_south31_slptsk.tar.gz,,1 1 1 1 1 1 1 1 1
+vsp_model1_crew1_cr42_south31,https://sparse.tamu.edu/MM/DIMACS10/vsp_model1_crew1_cr42_south31.tar.gz,,1 1 1 1 1 1 1 1 1
+c-57,https://sparse.tamu.edu/MM/Schenk_IBMNA/c-57.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat18,https://sparse.tamu.edu/MM/Rajat/rajat18.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat20,https://sparse.tamu.edu/MM/Rajat/rajat20.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat25,https://sparse.tamu.edu/MM/Rajat/rajat25.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat28,https://sparse.tamu.edu/MM/Rajat/rajat28.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b162_c1,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b162_c1.tar.gz,,1 1 1 1 1 1 1 1 1
+blockqp1,https://sparse.tamu.edu/MM/GHS_indef/blockqp1.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat16,https://sparse.tamu.edu/MM/Rajat/rajat16.tar.gz,,1 1 1 1 1 1 1 1 1
+rajat17,https://sparse.tamu.edu/MM/Rajat/rajat17.tar.gz,,1 1 1 1 1 1 1 1 1
+c-64,https://sparse.tamu.edu/MM/Schenk_IBMNA/c-64.tar.gz,,1 1 1 1 1 1 1 1 1
+c-64b,https://sparse.tamu.edu/MM/Schenk_IBMNA/c-64b.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b39_c7,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b39_c7.tar.gz,,1 1 1 1 1 1 1 1 1
+case39,https://sparse.tamu.edu/MM/QY/case39.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+c-73,https://sparse.tamu.edu/MM/Schenk_IBMNA/c-73.tar.gz,,1 1 1 1 1 1 1 1 1
+c-73b,https://sparse.tamu.edu/MM/Schenk_IBMNA/c-73b.tar.gz,,1 1 1 1 1 1 1 1 1
+Raj1,https://sparse.tamu.edu/MM/Rajat/Raj1.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b162_c3,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b162_c3.tar.gz,,1 1 1 1 1 1 1 1 1
+loc-Gowalla,https://sparse.tamu.edu/MM/SNAP/loc-Gowalla.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b39_c19,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b39_c19.tar.gz,,1 1 1 1 1 1 1 1 1
+analytics,https://sparse.tamu.edu/MM/Precima/analytics.tar.gz,,1 1 1 1 1 1 1 1 1
+gupta1,https://sparse.tamu.edu/MM/Gupta/gupta1.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b162_c4,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b162_c4.tar.gz,,1 1 1 1 1 1 1 1 1
+net4-1,https://sparse.tamu.edu/MM/Andrianov/net4-1.tar.gz,,1 1 1 1 1 1 1 1 1
+ramage02,https://sparse.tamu.edu/MM/GHS_psdef/ramage02.tar.gz,,1 1 1 1 1 1 1 1 1
+pkustk08,https://sparse.tamu.edu/MM/Chen/pkustk08.tar.gz,,1 1 1 1 1 1 1 1 1
+GaAsH6,https://sparse.tamu.edu/MM/PARSEC/GaAsH6.tar.gz,,1 1 1 1 1 1 1 1 1
+mycielskian14,https://sparse.tamu.edu/MM/Mycielski/mycielskian14.tar.gz,,1 1 1 1 1 1 1 1 1
+smt,https://sparse.tamu.edu/MM/TKK/smt.tar.gz,,1 1 1 1 1 1 1 1 1
+pkustk04,https://sparse.tamu.edu/MM/Chen/pkustk04.tar.gz,,1 1 1 1 1 1 1 1 1
+gupta2,https://sparse.tamu.edu/MM/Gupta/gupta2.tar.gz,,1 1 1 1 1 1 1 1 1
+pdb1HYS,https://sparse.tamu.edu/MM/Williams/pdb1HYS.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b300,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b300.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b300_c1,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b300_c1.tar.gz,,1 1 1 1 1 1 1 1 1
+thread,https://sparse.tamu.edu/MM/DNVS/thread.tar.gz,,1 1 1 1 1 1 1 1 1
+ship_001,https://sparse.tamu.edu/MM/DNVS/ship_001.tar.gz,6 8 9,1 1 1 1 1 1 1 1 1
+kron_g500-logn16,https://sparse.tamu.edu/MM/DIMACS10/kron_g500-logn16.tar.gz,,1 1 1 1 1 1 1 1 1
+Si34H36,https://sparse.tamu.edu/MM/PARSEC/Si34H36.tar.gz,,1 1 1 1 1 1 1 1 1
+Ga3As3H12,https://sparse.tamu.edu/MM/PARSEC/Ga3As3H12.tar.gz,,1 1 1 1 1 1 1 1 1
+Ga10As10H30,https://sparse.tamu.edu/MM/PARSEC/Ga10As10H30.tar.gz,,1 1 1 1 1 1 1 1 1
+pkustk13,https://sparse.tamu.edu/MM/Chen/pkustk13.tar.gz,,1 1 1 1 1 1 1 1 1
+nd6k,https://sparse.tamu.edu/MM/ND/nd6k.tar.gz,,1 1 1 1 1 1 1 1 1
+pkustk12,https://sparse.tamu.edu/MM/Chen/pkustk12.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+Ge87H76,https://sparse.tamu.edu/MM/PARSEC/Ge87H76.tar.gz,,1 1 1 1 1 1 1 1 1
+ship_003,https://sparse.tamu.edu/MM/DNVS/ship_003.tar.gz,,1 1 1 1 1 1 1 1 1
+Ge99H100,https://sparse.tamu.edu/MM/PARSEC/Ge99H100.tar.gz,,1 1 1 1 1 1 1 1 1
+torso1,https://sparse.tamu.edu/MM/Norris/torso1.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b300_c2,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b300_c2.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+Ga19As19H42,https://sparse.tamu.edu/MM/PARSEC/Ga19As19H42.tar.gz,,1 1 1 1 1 1 1 1 1
+gearbox,https://sparse.tamu.edu/MM/Rothberg/gearbox.tar.gz,,1 1 1 1 1 1 1 1 1
+gupta3,https://sparse.tamu.edu/MM/Gupta/gupta3.tar.gz,6 8 13,1 1 1 1 1 1 1 1 1
+pattern1,https://sparse.tamu.edu/MM/Andrianov/pattern1.tar.gz,,1 1 1 1 1 1 1 1 1
+m_t1,https://sparse.tamu.edu/MM/DNVS/m_t1.tar.gz,6 8 9,1 1 1 1 1 1 1 1 1
+shipsec5,https://sparse.tamu.edu/MM/DNVS/shipsec5.tar.gz,,1 1 1 1 1 1 1 1 1
+x104,https://sparse.tamu.edu/MM/DNVS/x104.tar.gz,6 8 9,1 1 1 1 1 1 1 1 1
+crankseg_1,https://sparse.tamu.edu/MM/GHS_psdef/crankseg_1.tar.gz,,1 1 1 1 1 1 1 1 1
+bmwcra_1,https://sparse.tamu.edu/MM/GHS_psdef/bmwcra_1.tar.gz,,1 1 1 1 1 1 1 1 1
+Si87H76,https://sparse.tamu.edu/MM/PARSEC/Si87H76.tar.gz,,1 1 1 1 1 1 1 1 1
+hood,https://sparse.tamu.edu/MM/GHS_psdef/hood.tar.gz,,1 1 1 1 1 1 1 1 1
+ohne2,https://sparse.tamu.edu/MM/Schenk_ISEI/ohne2.tar.gz,,1 1 1 1 1 1 1 1 1
+mycielskian15,https://sparse.tamu.edu/MM/Mycielski/mycielskian15.tar.gz,,1 1 1 1 1 1 1 1 1
+SiO2,https://sparse.tamu.edu/MM/PARSEC/SiO2.tar.gz,,1 1 1 1 1 1 1 1 1
+bmw3_2,https://sparse.tamu.edu/MM/GHS_indef/bmw3_2.tar.gz,,1 1 1 1 1 1 1 1 1
+fcondp2,https://sparse.tamu.edu/MM/DNVS/fcondp2.tar.gz,,1 1 1 1 1 1 1 1 1
+pwtk,https://sparse.tamu.edu/MM/Boeing/pwtk.tar.gz,,1 1 1 1 1 1 1 1 1
+fullb,https://sparse.tamu.edu/MM/DNVS/fullb.tar.gz,,1 1 1 1 1 1 1 1 1
+troll,https://sparse.tamu.edu/MM/DNVS/troll.tar.gz,,1 1 1 1 1 1 1 1 1
+halfb,https://sparse.tamu.edu/MM/DNVS/halfb.tar.gz,,1 1 1 1 1 1 1 1 1
+TSOPF_FS_b300_c3,https://sparse.tamu.edu/MM/TSOPF/TSOPF_FS_b300_c3.tar.gz,,1 1 1 1 1 1 1 1 1
+BenElechi1,https://sparse.tamu.edu/MM/BenElechi/BenElechi1.tar.gz,,1 1 1 1 1 1 1 1 1
+crankseg_2,https://sparse.tamu.edu/MM/GHS_psdef/crankseg_2.tar.gz,,1 1 1 1 1 1 1 1 1
+nd12k,https://sparse.tamu.edu/MM/ND/nd12k.tar.gz,,1 1 1 1 1 1 1 1 1
+3Dspectralwave2,https://sparse.tamu.edu/MM/Sinclair/3Dspectralwave2.tar.gz,,1 1 1 1 1 1 1 1 1
+pkustk14,https://sparse.tamu.edu/MM/Chen/pkustk14.tar.gz,,1 1 1 1 1 1 1 1 1
+Si41Ge41H72,https://sparse.tamu.edu/MM/PARSEC/Si41Ge41H72.tar.gz,,1 1 1 1 1 1 1 1 1
+in-2004,https://sparse.tamu.edu/MM/LAW/in-2004.tar.gz,,1 1 1 1 1 1 1 1 1
+af_0_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_0_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_1_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_1_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_2_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_2_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_3_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_3_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_4_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_4_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_5_k101,https://sparse.tamu.edu/MM/Schenk_AFE/af_5_k101.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell1,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell1.tar.gz,,1 1 1 1 1 1 1 1 1
+shipsec1,https://sparse.tamu.edu/MM/DNVS/shipsec1.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell3,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell3.tar.gz,,1 1 1 1 1 1 1 1 1
+s3dkq4m2,https://sparse.tamu.edu/MM/GHS_psdef/s3dkq4m2.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell5,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell5.tar.gz,,1 1 1 1 1 1 1 1 1
+consph,https://sparse.tamu.edu/MM/Williams/consph.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell7,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell7.tar.gz,,1 1 1 1 1 1 1 1 1
+PR02R,https://sparse.tamu.edu/MM/Fluorem/PR02R.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell9,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell9.tar.gz,,1 1 1 1 1 1 1 1 1
+human_gene2,https://sparse.tamu.edu/MM/Belcastro/human_gene2.tar.gz,6 8 13,1 1 1 1 1 1 1 1 1
+Ga41As41H72,https://sparse.tamu.edu/MM/PARSEC/Ga41As41H72.tar.gz,,1 1 1 1 1 1 1 1 1
+eu-2005,https://sparse.tamu.edu/MM/LAW/eu-2005.tar.gz,,1 1 1 1 1 1 1 1 1
+fem_hifreq_circuit,https://sparse.tamu.edu/MM/Lee/fem_hifreq_circuit.tar.gz,,1 1 1 1 1 1 1 1 1
+msdoor,https://sparse.tamu.edu/MM/INPRO/msdoor.tar.gz,,1 1 1 1 1 1 1 1 1
+CoupCons3D,https://sparse.tamu.edu/MM/Janna/CoupCons3D.tar.gz,,1 1 1 1 1 1 1 1 1
+human_gene1,https://sparse.tamu.edu/MM/Belcastro/human_gene1.tar.gz,,1 1 1 1 1 1 1 1 1
+dielFilterV2clx,https://sparse.tamu.edu/MM/Dziekonski/dielFilterV2clx.tar.gz,,1 1 1 1 1 1 1 1 1
+F1,https://sparse.tamu.edu/MM/Koutsovasilis/F1.tar.gz,,1 1 1 1 1 1 1 1 1
+cage14,https://sparse.tamu.edu/MM/vanHeukelum/cage14.tar.gz,,1 1 1 1 1 1 1 1 1
+ML_Laplace,https://sparse.tamu.edu/MM/Janna/ML_Laplace.tar.gz,,1 1 1 1 1 1 1 1 1
+Fault_639,https://sparse.tamu.edu/MM/Janna/Fault_639.tar.gz,,1 1 1 1 1 1 1 1 1
+nlpkkt80,https://sparse.tamu.edu/MM/Schenk/nlpkkt80.tar.gz,,1 1 1 1 1 1 1 1 1
+nd24k,https://sparse.tamu.edu/MM/ND/nd24k.tar.gz,6 8 9 13,1 1 1 1 1 1 1 1 1
+mouse_gene,https://sparse.tamu.edu/MM/Belcastro/mouse_gene.tar.gz,,1 1 1 1 1 1 1 1 1
+coPapersDBLP,https://sparse.tamu.edu/MM/DIMACS10/coPapersDBLP.tar.gz,,1 1 2 1 1 2 1 1 2
+coPapersCiteseer,https://sparse.tamu.edu/MM/DIMACS10/coPapersCiteseer.tar.gz,,1 1 1 1 1 1 1 1 1
+dielFilterV3clx,https://sparse.tamu.edu/MM/Dziekonski/dielFilterV3clx.tar.gz,,1 1 1 1 1 1 1 1 1
+3Dspectralwave,https://sparse.tamu.edu/MM/Sinclair/3Dspectralwave.tar.gz,,1 1 1 1 1 1 1 1 1
+ss,https://sparse.tamu.edu/MM/VLSI/ss.tar.gz,,1 1 1 1 1 1 1 1 1
+vas_stokes_1M,https://sparse.tamu.edu/MM/VLSI/vas_stokes_1M.tar.gz,,1 1 1 1 1 1 1 1 1
+packing-500x100x100-b050,https://sparse.tamu.edu/MM/DIMACS10/packing-500x100x100-b050.tar.gz,,1 1 1 1 1 1 1 1 1
+inline_1,https://sparse.tamu.edu/MM/GHS_psdef/inline_1.tar.gz,,1 1 1 1 1 1 1 1 1
+PFlow_742,https://sparse.tamu.edu/MM/Janna/PFlow_742.tar.gz,,1 1 1 1 1 1 1 1 1
+RM07R,https://sparse.tamu.edu/MM/Fluorem/RM07R.tar.gz,,1 1 1 1 1 1 1 1 1
+ldoor,https://sparse.tamu.edu/MM/GHS_psdef/ldoor.tar.gz,,1 1 1 1 1 1 1 1 1
+dielFilterV2real,https://sparse.tamu.edu/MM/Dziekonski/dielFilterV2real.tar.gz,,1 1 1 1 1 1 1 1 1
+af_shell10,https://sparse.tamu.edu/MM/Schenk_AFE/af_shell10.tar.gz,6 8,1 1 1 1 1 1 1 1 1
+boneS10,https://sparse.tamu.edu/MM/Oberwolfach/boneS10.tar.gz,,1 1 1 1 1 1 1 1 1
+rgg_n_2_22_s0,https://sparse.tamu.edu/MM/DIMACS10/rgg_n_2_22_s0.tar.gz,,2 2 3 2 2 2 1 1 1
+Hook_1498,https://sparse.tamu.edu/MM/Janna/Hook_1498.tar.gz,,1 1 1 1 1 1 1 1 1
+Geo_1438,https://sparse.tamu.edu/MM/Janna/Geo_1438.tar.gz,,1 1 1 1 1 1 1 1 1
+Serena,https://sparse.tamu.edu/MM/Janna/Serena.tar.gz,,1 1 1 1 1 1 1 1 1
+bone010,https://sparse.tamu.edu/MM/Oberwolfach/bone010.tar.gz,,1 1 1 1 1 1 1 1 1
+audikw_1,https://sparse.tamu.edu/MM/GHS_psdef/audikw_1.tar.gz,,1 1 1 1 1 1 1 1 1
+channel-500x100x100-b050,https://sparse.tamu.edu/MM/DIMACS10/channel-500x100x100-b050.tar.gz,,1 1 1 1 1 1 1 1 1
+Long_Coup_dt0,https://sparse.tamu.edu/MM/Janna/Long_Coup_dt0.tar.gz,,1 1 1 1 1 1 1 1 1
+Long_Coup_dt6,https://sparse.tamu.edu/MM/Janna/Long_Coup_dt6.tar.gz,,1 1 1 1 1 1 1 1 1
+dielFilterV3real,https://sparse.tamu.edu/MM/Dziekonski/dielFilterV3real.tar.gz,,1 1 2 1 1 1 1 1 1
+nlpkkt120,https://sparse.tamu.edu/MM/Schenk/nlpkkt120.tar.gz,,1 1 1 1 1 1 1 1 1
+cage15,https://sparse.tamu.edu/MM/vanHeukelum/cage15.tar.gz,,2 3 3 2 2 2 1 2 2
+ML_Geer,https://sparse.tamu.edu/MM/Janna/ML_Geer.tar.gz,,1 1 1 1 1 1 1 1 1
+Flan_1565,https://sparse.tamu.edu/MM/Janna/Flan_1565.tar.gz,,1 1 1 1 1 1 1 1 1
+Cube_Coup_dt0,https://sparse.tamu.edu/MM/Janna/Cube_Coup_dt0.tar.gz,,1 1 1 1 1 1 1 1 1
+Cube_Coup_dt6,https://sparse.tamu.edu/MM/Janna/Cube_Coup_dt6.tar.gz,,1 1 1 1 1 1 1 1 1
+Bump_2911,https://sparse.tamu.edu/MM/Janna/Bump_2911.tar.gz,,1 1 1 1 1 1 1 1 1
+nlpkkt160,https://sparse.tamu.edu/MM/Schenk/nlpkkt160.tar.gz,,1 1 1 1 1 1 1 1 1

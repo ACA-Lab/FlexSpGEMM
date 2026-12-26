@@ -1,1 +1,0 @@
-# SYMMETRIC_SKIP: shipsec1 is symmetric, AAT skipped

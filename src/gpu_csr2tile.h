@@ -928,6 +928,7 @@ inline void gpu_csr2tile_row_major(SMatrixA *matrix, int tile_size_m, int tile_s
     DeviceCsr csr = copy_to_device(
         matrix->m, matrix->n, matrix->nnz, matrix->rowpointer, matrix->columnindex, matrix->value);
     if (copy_ms) {
+        GPU_CSR2TILE_CHECK(cudaDeviceSynchronize());
         const auto copy_end = std::chrono::steady_clock::now();
         *copy_ms = std::chrono::duration<double, std::milli>(copy_end - copy_start).count();
     }
@@ -964,6 +965,8 @@ inline void gpu_csr2tile_row_major_device(SMatrixA *matrix,
     const auto copy_start = std::chrono::steady_clock::now();
     DeviceCsr csr = copy_to_device(
         matrix->m, matrix->n, matrix->nnz, matrix->rowpointer, matrix->columnindex, matrix->value);
+    if (copy_ms || stage_times)
+        GPU_CSR2TILE_CHECK(cudaDeviceSynchronize());
     const auto copy_end = std::chrono::steady_clock::now();
     const double h2d_ms = std::chrono::duration<double, std::milli>(copy_end - copy_start).count();
     if (copy_ms) {
@@ -1016,6 +1019,7 @@ inline void gpu_csr2tile_col_major(SMatrixB *matrix, int tile_size_m, int tile_s
     DeviceCsr csr = copy_to_device(
         matrix->m, matrix->n, matrix->nnz, matrix->rowpointer, matrix->columnindex, matrix->value);
     if (copy_ms) {
+        GPU_CSR2TILE_CHECK(cudaDeviceSynchronize());
         const auto copy_end = std::chrono::steady_clock::now();
         *copy_ms = std::chrono::duration<double, std::milli>(copy_end - copy_start).count();
     }
@@ -1064,6 +1068,8 @@ inline void gpu_csr2tile_col_major_device(SMatrixB *matrix,
     const auto copy_start = std::chrono::steady_clock::now();
     DeviceCsr csr = copy_to_device(
         matrix->m, matrix->n, matrix->nnz, matrix->rowpointer, matrix->columnindex, matrix->value);
+    if (copy_ms || stage_times)
+        GPU_CSR2TILE_CHECK(cudaDeviceSynchronize());
     const auto copy_end = std::chrono::steady_clock::now();
     const double h2d_ms = std::chrono::duration<double, std::milli>(copy_end - copy_start).count();
     if (copy_ms) {

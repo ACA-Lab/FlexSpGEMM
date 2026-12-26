@@ -1,1 +1,0 @@
-# SYMMETRIC_SKIP: TSOPF_FS_b300_c2 is symmetric, AAT skipped

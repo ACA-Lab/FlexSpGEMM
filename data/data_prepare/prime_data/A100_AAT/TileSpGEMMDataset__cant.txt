@@ -1,1 +1,0 @@
-# SYMMETRIC_SKIP: cant is symmetric, AAT skipped
