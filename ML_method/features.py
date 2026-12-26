@@ -1,4 +1,4 @@
-"""Matrix Market inputs for the released SVM and LLM checkpoints."""
+"""Matrix features and hardware parameters for tile selection."""
 
 import argparse
 
@@ -7,6 +7,15 @@ from scipy.io import mmread
 from scipy.sparse import csr_matrix
 
 from data.download import TEST, catalog
+
+# NVIDIA A100-SXM4-80GB
+HARDWARE = {
+    "mem_bandwidth_gbs": 2039,
+    "sm_count": 108,
+    "l2_cache_mb": 40,
+    "shared_mem_per_sm_kb": 164,
+    "fp64_tc_tflops": 19.5,
+}
 
 # Preserve the feature order used in the LLM prompt.
 SHAPES = [
@@ -119,13 +128,7 @@ def features(name):
         result.update(
             {f"pC_m{m}_" + k: float(v) for k, v in blocks[f"pC_m{m}"].items()}
         )
-    result.update(
-        mem_bandwidth_gbs=2039,
-        sm_count=108,
-        l2_cache_mb=40,
-        shared_mem_per_sm_kb=192,
-        fp64_tc_tflops=19.5,
-    )
+    result.update(HARDWARE)
     return result
 
 

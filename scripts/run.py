@@ -1,4 +1,4 @@
-"""CUDA measurements. One worker per device. Sum disjoint A row slabs per pass."""
+"""Benchmark complete matrices with one worker per GPU."""
 
 import argparse
 import logging
@@ -11,15 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from fractions import Fraction
-from itertools import pairwise
 from pathlib import Path
 from statistics import median
-from tempfile import TemporaryDirectory
 from time import monotonic
 
 import numpy as np
 import pandas as pd
-from scipy.io import mmread, mmwrite
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -96,10 +93,9 @@ def baseline(gpu, raw, method, name, kind, count, passes):
         flags = ["-d", "0", "-aat", "0"] if method == "TileSpGEMM" else []
         args, data = flags + ([a] if a == b else [a, b]), ""
     times = []
-    warmups = 0 if kind == "AA" else 1
-    for i in range(-warmups, passes):
+    for i in range(passes):
         with raw.path.open("a") as f:
-            print("[warm-up]" if i < 0 else f"[pass {i + 1}]", file=f)
+            print(f"[pass {i + 1}]", file=f)
         result = run_binary(raw, binary, gpu, data, args, threads=8)
         if result.returncode or "[NOT PASSED]" in result.stdout:
             log.warning(
@@ -121,26 +117,9 @@ def baseline(gpu, raw, method, name, kind, count, passes):
                 "%s %s %s nnz(C) %s, expected %s", method, name, kind, nnz, count
             )
             return np.nan
-        if i >= 0:
-            times.append(float(ms))
+        times.append(float(ms))
     log.info("%s %s %s runtime (ms) %s", method, name, kind, times)
     return median(times)
-
-
-def cut(left, count, root):
-    if count == 1:
-        return [left]
-    # Keep row partitions aligned for all nine tile shapes.
-    a = mmread(left).tocsr()
-    bounds = [32 * (i * a.shape[0] // (32 * count)) for i in range(count)] + [
-        a.shape[0]
-    ]
-    files = []
-    for lo, hi in pairwise(bounds):
-        path = Path(root) / f"{lo}_{hi}.mtx"
-        mmwrite(path, a[lo:hi], symmetry="general")
-        files.append(path)
-    return files
 
 
 def config(value):
@@ -178,15 +157,13 @@ def execute(raw, binary, gpu, lines="", args=(), threads=1):
 class DeviceStudy:
     def __init__(self, args):
         self.args = args
-        self.slabs = {
-            (k, m, n): count
-            for k, row in catalog().items()
-            for (m, n), count in zip(
-                SHAPES, map(int, row["slabs"].split()), strict=True
-            )
-        }
+        self.cards = {}
         self.done = {}
         self.raw = {}
+
+    def gpu(self, name):
+        cards = self.args.gpus
+        return self.cards.setdefault(name, cards[len(self.cards) % len(cards)])
 
     def archive(self, key, method, case):
         if key in self.raw:
@@ -197,14 +174,15 @@ class DeviceStudy:
 
     def jobs(self, requests, fn):
         # Reuse identical requests only inside one run.
-        for k in requests:
-            mode = k[0]
+        queues = {gpu: [] for gpu in self.args.gpus}
+        for k in dict.fromkeys(requests):
+            mode, name = k[:2]
             if mode in BASELINES:
-                method, case = mode, f"{k[1]}_{k[2]}"
+                method, case = mode, f"{name}_{k[2]}"
             elif mode in ("convert", "tile_time"):
                 method, case = (
                     ("FlexSpGEMM" if mode == "convert" else "TileSpGEMM"),
-                    f"{k[1]}_convert",
+                    f"{name}_convert",
                 )
             else:
                 _, m, n, name, kind, _ = k
@@ -218,11 +196,11 @@ class DeviceStudy:
                 if mode != "run":
                     case += f"_{m}x{n}"
             self.archive(k, method, case)
-        todo = list(dict.fromkeys(k for k in requests if k not in self.done))
-        if len(todo) < len(requests):
-            log.info("Reusing %d measurements", len(requests) - len(todo))
-        if not todo:
-            return [self.done[k] for k in requests]
+            if k not in self.done:
+                queues[self.gpu(name)].append(k)
+        reused = len(requests) - sum(map(len, queues.values()))
+        if reused:
+            log.info("Reusing %d measurements", reused)
 
         def worker(gpu, queue):
             for i, k in enumerate(queue, 1):
@@ -230,39 +208,21 @@ class DeviceStudy:
                 result = fn(gpu, self.raw[k], *k)
                 self.done[k] = result
 
-        cards = self.args.gpus
-        with ThreadPoolExecutor(len(cards)) as pool:
-            pending = [
-                pool.submit(worker, g, todo[i :: len(cards)])
-                for i, g in enumerate(cards)
-            ]
-            for item in pending:
-                item.result()
+        with ThreadPoolExecutor(len(queues)) as pool:
+            list(pool.map(worker, queues, queues.values()))
         return [self.done[k] for k in requests]
 
     def bench(self, gpu, raw, mode, m, n, name, kind, tau):
         a, b = operands(name, kind)
-        count = int(self.slabs[name, m, n]) if kind == "AA" else 1
         sweep = mode == "grid"
-        passes = self.passes
-        # Relative paths also support spaces in the project root.
-        with TemporaryDirectory() as tmp:
-            left = cut(ROOT / a, count, tmp)
-            lines = "".join(
-                f"{os.path.relpath(p, ROOT)} {b}" + ("" if sweep else f" {tau}") + "\n"
-                for p in left
-            )
-            args = ["--tile", str(m), str(n), "--" + mode]
-            if kind != "AA":
-                args.append("--warmup")
-            with raw.path.open("a") as f:
-                print(f"[{passes} passes, {count} row partitions per pass]", file=f)
-            output = execute(raw, FLEX, gpu, lines * passes, args)
+        line = f"{a} {b}" + ("" if sweep else f" {tau}") + "\n"
+        args = ["--tile", str(m), str(n), "--" + mode]
+        output = execute(raw, FLEX, gpu, line * self.passes, args)
         marker = "AB_RESULT " if sweep else "RESULT "
         records = [
             list(map(float, l.split()[1:])) for l in output if l.startswith(marker)
         ]
-        totals = np.array(records).reshape(passes, count, -1).sum(axis=1)
+        totals = np.array(records).reshape(self.passes, 9 if sweep else 3)
         if sweep:
             log.info("%s %dx%d runtime (ms) %s", name, m, n, totals.tolist())
             return np.median(totals, axis=0).tolist()
@@ -309,7 +269,11 @@ class DeviceStudy:
                 ]
             else:
                 lines = execute(
-                    raw, FLEX, gpu, f"{a}\n", ["--tile", str(m), str(n), "--convert"]
+                    raw,
+                    FLEX,
+                    gpu,
+                    f"{a}\n",
+                    ["--tile", str(m), str(n), "--convert", str(self.passes)],
                 )
                 line = next(s for s in lines if s.startswith("CONVERT "))
                 times = list(map(float, line.split()[1:]))
@@ -482,6 +446,53 @@ def measure(figure, df, device):
     return out.fillna(0) if figure == 8 else out
 
 
+def result_folder(output, figure):
+    folder = output / f"figure_{figure}"
+    summary = folder / "run.log"
+    if summary.exists():
+        stamp = datetime.fromtimestamp(summary.stat().st_mtime, timezone.utc)
+        previous = (
+            output / "archive" / stamp.strftime("%Y%m%dT%H%M%S.%fZ") / folder.name
+        )
+        previous.parent.mkdir(parents=True, exist_ok=True)
+        folder.rename(previous)
+    (folder / "raw_logs").mkdir(parents=True)
+    return folder
+
+
+def profile_inputs(model, pairs, device, profiles, figure):
+    rows = []
+    for name, kind in pairs:
+        pair = (name, kind)
+        raw = device.archive(pair, "FlexSpGEMM", f"{name}_{kind}")
+        if pair not in profiles:
+            log.info("Feature Extraction %s %s", name, kind)
+            a, b = operands(name, kind)
+            profiles[pair] = profile(
+                model,
+                ROOT / a,
+                device.gpu(name),
+                None if a == b else ROOT / b,
+                runner=raw,
+                passes=device.passes,
+            )
+            with raw.path.open("a") as f:
+                print(name, kind, profiles[pair]["config"], file=f)
+            # Later measurements append to the same file.
+            raw.profile_log = raw.path.read_bytes()
+        info = profiles[pair]
+        log.info("%s %s %s", name, kind, info["config"])
+        if figure == 12:
+            log.info(
+                "%s Feature Extraction %.6f ms, LightGBM Inference %.6f ms",
+                name,
+                info["Feature Extraction"],
+                info["LightGBM Inference"],
+            )
+        rows.append(dict(matrix=name, kind=kind, **info))
+    return pd.DataFrame(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -498,87 +509,47 @@ def main():
     )
     parser.add_argument("--output", type=Path, default=ROOT / "results")
     args = parser.parse_args()
+    if args.passes is not None and args.passes < 1:
+        parser.error("--passes must be positive")
     groups = {i: tasks(i, args.names) for i in (FIGURES if args.all else args.figure)}
     groups = {i: items for i, items in groups.items() if items}
     model = load_model()
     build(args.baselines, args.jobs)
     device = DeviceStudy(args)
-    args.output.mkdir(parents=True, exist_ok=True)
     profiles = {}
     log.setLevel(logging.INFO)
     log.addHandler(logging.StreamHandler())
     batch = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     for figure, pairs in groups.items():
-        folder = args.output / f"figure_{figure}"
+        folder = result_folder(args.output, figure)
         dest = folder / f"figure_{figure}.csv"
-        summary = folder / "run.log"
         device.folder = folder / "raw_logs"
-        if summary.exists():
-            stamp = datetime.fromtimestamp(summary.stat().st_mtime, timezone.utc)
-            previous = (
-                args.output
-                / "archive"
-                / stamp.strftime("%Y%m%dT%H%M%S.%fZ")
-                / folder.name
-            )
-            previous.mkdir(parents=True)
-            for path in (dest, summary, device.folder):
-                if path.exists():
-                    path.rename(previous / path.name)
-        device.folder.mkdir(parents=True, exist_ok=True)
-        device.passes = (
-            args.passes if args.passes is not None else (7 if figure == 9 else 3)
-        )
-        handler = logging.FileHandler(summary)
+        device.passes = args.passes or (7 if figure == 9 else 3)
+        handler = logging.FileHandler(folder / "run.log")
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         log.addHandler(handler)
-        start = monotonic()
-        log.info(
-            "Figure %d, GPUs %s, %d passes, batch %s",
-            figure,
-            args.gpus,
-            device.passes,
-            batch,
-        )
-        rows = []
-        for name, kind in pairs:
-            pair = (name, kind)
-            raw = device.archive(pair, "FlexSpGEMM", f"{name}_{kind}")
-            if pair not in profiles:
-                log.info("Feature Extraction %s %s", name, kind)
-                a, b = operands(name, kind)
-                profiles[pair] = profile(
-                    model,
-                    ROOT / a,
-                    args.gpus[len(profiles) % len(args.gpus)],
-                    None if a == b else ROOT / b,
-                    runner=raw,
-                )
-                with raw.path.open("a") as f:
-                    print(name, kind, profiles[pair]["config"], file=f)
-                # Later measurements append to the same file.
-                raw.profile_log = raw.path.read_bytes()
-            info = profiles[pair]
-            log.info("%s %s %s", name, kind, info["config"])
-            if figure == 12:
-                log.info(
-                    "%s Feature Extraction %.6f ms, LightGBM Inference %.6f ms",
-                    name,
-                    info["Feature Extraction"],
-                    info["LightGBM Inference"],
-                )
-            rows.append(dict(matrix=name, kind=kind, **info))
-        out = measure(figure, pd.DataFrame(rows), device)
-        out.to_csv(dest, index=False, float_format="%.2f")
-        log.info(
-            "Figure %d: %d rows in %s (%.3f s)",
-            figure,
-            len(out),
-            dest,
-            monotonic() - start,
-        )
-        log.removeHandler(handler)
-        handler.close()
+        try:
+            start = monotonic()
+            log.info(
+                "Figure %d, GPUs %s, %d passes, batch %s",
+                figure,
+                args.gpus,
+                device.passes,
+                batch,
+            )
+            inputs = profile_inputs(model, pairs, device, profiles, figure)
+            out = measure(figure, inputs, device)
+            out.to_csv(dest, index=False, float_format="%.2f")
+            log.info(
+                "Figure %d: %d rows in %s (%.3f s)",
+                figure,
+                len(out),
+                dest,
+                monotonic() - start,
+            )
+        finally:
+            log.removeHandler(handler)
+            handler.close()
 
 
 if __name__ == "__main__":

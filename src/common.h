@@ -151,8 +151,6 @@ static_assert(std::is_same<MAT_VAL_TYPE, VALUE_TYPE>::value,
 #define DEBUG_PRINT_CUDA(...) ((void)0)
 #endif
 
-#define REPEAT_NUM 5
-
 #ifndef TIMING
 #define TIMING 1
 #endif
@@ -168,7 +166,7 @@ static_assert(std::is_same<MAT_VAL_TYPE, VALUE_TYPE>::value,
 #define HASH_SCALE 107
 
 #define SMEM_TNY_TH (TILE_SIZE_M * TILE_SIZE_M / 8)
-#define SMEM_SML_TH (TILE_SIZE_M * TILE_SIZE_M / 8)
+#define SMEM_SML_TH (TILE_SIZE_M * TILE_SIZE_M / 4)
 
 #define SMEM_LRG_TH_DEFAULT (TILE_SIZE_M * TILE_SIZE_M)
 

@@ -365,7 +365,7 @@ std::vector<double> extract(const Source &a,const Source &b) {
     return f;
 }
 
-int extract_features() {
+int extract_features(int passes) {
     try {
         ck(cudaSetDevice(0));
         cudaMemPool_t pool;
@@ -383,8 +383,8 @@ int extract_features() {
             input.pack();
             if(rhs)rhs->pack();
             auto features = extract(input,right);
-            std::array<double, 5> times{};
-            for (int i = 0; i < 5; ++i) {
+            std::vector<double> times(passes);
+            for (int i = 0; i < passes; ++i) {
                 auto start = Clock::now();
                 input.pack();
                 if(rhs)rhs->pack();
@@ -393,7 +393,7 @@ int extract_features() {
             }
             std::sort(times.begin(), times.end());
             std::cout << input.full_rows << " " << input.full_nnz << " "
-                      << std::setprecision(17) << times[2];
+                      << std::setprecision(17) << (times[(passes - 1) / 2] + times[passes / 2]) / 2;
             for (double x : features)
                 std::cout << " " << x;
             std::cout << std::endl;

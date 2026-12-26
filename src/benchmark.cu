@@ -52,30 +52,20 @@ static unsigned long long product_count(const Csr &a, const Csr &b) {
     return products;
 }
 
-void selected(const std::string &left, const std::string &right, int tau8, bool warmup) {
+void selected(const std::string &left, const std::string &right, int tau8) {
     Csr a(left), b(right);
     const auto products = product_count(a, b);
     unsigned long long nnz = 0;
     SMatrixA A{};
     SMatrixB B{}, C{};
-    // For AB, warm up with five conversions before the final device inputs.
-    const int warmups = warmup ? 5 : 0;
-    for (int i = 0; i <= warmups; ++i) {
-        a.bind(A);
-        b.bind(B);
-        gpu_csr2tile::gpu_csr2tile_row_major_device(&A, TILE_SIZE_M, TILE_SIZE_N);
-        gpu_csr2tile::gpu_csr2tile_col_major_device(&B, TILE_SIZE_M, TILE_SIZE_N);
-        check_cuda(cudaDeviceSynchronize());
-        if (i < warmups) {
-            matrix_destroy(&A);
-            matrix_destroy(&B);
-            A = {};
-            B = {};
-        }
-    }
+    a.bind(A);
+    b.bind(B);
+    gpu_csr2tile::gpu_csr2tile_row_major_device(&A, TILE_SIZE_M, TILE_SIZE_N);
+    gpu_csr2tile::gpu_csr2tile_col_major_device(&B, TILE_SIZE_M, TILE_SIZE_N);
+    check_cuda(cudaDeviceSynchronize());
     double dA = A.numtile / (double(A.tilem) * A.tilen), dB = B.numtile / (double(B.tilem) * B.tilen);
     double cr = 0, time = 0, gflops = 0, sym = 0, num = 0, alloc = 0;
-    const int cut = std::max(1, TILE_SIZE_M * TILE_SIZE_M * tau8 / 8);
+    const int cut = TILE_SIZE_M * TILE_SIZE_M * tau8 / 8;
     flexspgemm(&A, &B, &C, nullptr, nullptr, (A.tilen + 31) / 32, dA, dB, products, &nnz, &cr, &time,
                &gflops, false, &sym, &num, &alloc, cut);
     check_cuda(cudaGetLastError());
@@ -134,7 +124,7 @@ static int standalone(int argc, char **argv) {
     printf("\n");
     printf("--------------------------------------------------------------------------------\n");
 
-    int tc_threshold = (tau == 0.0) ? 1 : (int)(tau * TILE_SIZE_M * TILE_SIZE_M);
+    int tc_threshold = (int)(tau * TILE_SIZE_M * TILE_SIZE_M);
     printf("  tc_threshold : %d (ratio=%.3f)\n", tc_threshold, tau);
     printf("\n");
     printf("--------------------------------------------------------------------------------\n");
@@ -394,7 +384,7 @@ static void measure(const std::string &left, const std::string &right) {
         SMatrixB C{};
         unsigned long long count = 0;
         double compression, gflops, symbolic, numeric, allocation;
-        const int threshold = t ? (TILE_SIZE_M * TILE_SIZE_M * t) / 8 : 1;
+        const int threshold = TILE_SIZE_M * TILE_SIZE_M * t / 8;
         flexspgemm(&A, &B, &C, nullptr, nullptr, (A.tilen + 31) / 32, dA, dB, products, &count,
                    &compression, &times[t], &gflops, false, &symbolic, &numeric, &allocation, threshold);
         check_cuda(cudaGetLastError());
@@ -410,13 +400,13 @@ static void measure(const std::string &left, const std::string &right) {
     fflush(stdout);
 }
 
-static void convert() {
+static void convert(int passes) {
     check_cuda(cudaSetDevice(0));
     std::string path;
     while (std::cin >> path) {
         Csr input(path);
-        std::array<double, 5> conversion{};
-        for (int i = -1; i < 5; ++i) {
+        std::vector<double> conversion(passes);
+        for (int i = -1; i < passes; ++i) {
             SMatrixA A{};
             input.bind(A);
             double copy_ms = 0;
@@ -463,7 +453,7 @@ int run(int argc, char **argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "--cusparse") return reference();
     if (mode == "--convert") {
-        convert();
+        convert(argc > 2 ? std::stoi(argv[2]) : 5);
         return 0;
     }
     if (mode == "--grid") {
@@ -473,7 +463,7 @@ int run(int argc, char **argv) {
     if (mode != "--run") return standalone(argc, argv);
 #endif
     int tau8;
-    while (std::cin >> left >> right >> tau8) selected(left, right, tau8, argc > 2 && std::string(argv[2]) == "--warmup");
+    while (std::cin >> left >> right >> tau8) selected(left, right, tau8);
     return 0;
 }
 } // namespace FLEX_VARIANT

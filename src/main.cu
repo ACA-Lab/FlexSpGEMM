@@ -2,7 +2,7 @@
 #include <exception>
 #include <string>
 
-int extract_features();
+int extract_features(int passes);
 using Runner = int(int, char **);
 
 // The linker resolves these entry points from the specialized CUDA objects.
@@ -21,7 +21,8 @@ struct Tile {
 static const Tile tiles[] = { SHAPES(ENTRY) };
 
 int main(int argc, char **argv) try {
-    if (argc == 2 && std::string(argv[1]) == "--features") return extract_features();
+    if (argc >= 2 && std::string(argv[1]) == "--features")
+        return extract_features(argc > 2 ? std::stoi(argv[2]) : 5);
     int m = 16, n = 16;
     if (argc >= 4 && std::string(argv[1]) == "--tile") {
         m = std::stoi(argv[2]);

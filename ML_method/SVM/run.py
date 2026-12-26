@@ -1,4 +1,4 @@
-"""Predict tile configurations using the published SVM checkpoint."""
+"""Predict tile configurations using the A100 SVM checkpoint."""
 
 import json
 import pickle
@@ -9,11 +9,6 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-
-
-def constant_kernel(x, y):
-    # The checkpoint references __main__.constant_kernel.
-    return np.full((len(x), len(y)), 0.5)
 
 
 def predict(samples, runner=subprocess.run):

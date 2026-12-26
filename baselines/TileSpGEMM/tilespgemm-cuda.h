@@ -2709,7 +2709,6 @@ void tilespgemm(SMatrix *matrixA,
         cudaStreamCreate(&(streams[i]));
     }
 
-    double time_all[REPEAT_NUM];
 
     int *d_blksmem_tny_cnt;
     int *d_blksmem_sml_cnt;
@@ -2723,7 +2722,7 @@ void tilespgemm(SMatrix *matrixA,
     cudaMalloc((void **)&d_blksmem_dns_cnt, 1 * sizeof(int));
     cudaMalloc((void **)&d_blksmem_ful_cnt, 1 * sizeof(int));
 
-    for (int ri = 0; ri < REPEAT_NUM; ri++)
+    for (int ri = -1; ri <= 0; ++ri)
     {
         // call cuda kernel
         struct timeval tstart, tend;
@@ -3106,36 +3105,37 @@ void tilespgemm(SMatrix *matrixA,
         cudaDeviceSynchronize();
         gettimeofday(&tend, NULL);
         double time = (tend.tv_sec - tstart.tv_sec) * 1000.0 + (tend.tv_usec - tstart.tv_usec) / 1000.0;
-        time_all[ri] = time;
-        tile_spgemm_time += time;
+        tile_spgemm_time = time;
 
 #if CHECK_RESULT
-        int *h_tile_nnz_C = (int *)malloc((numblkC + 1) * sizeof(int));
-        int *h_tile_ptr_C = (int *)malloc((blkmA + 1) * sizeof(int));
-        int *h_tile_columnidx_C = (int *)malloc(numblkC * sizeof(int));
-        MAT_VAL_TYPE *h_tile_csr_Value_C = (MAT_VAL_TYPE *)malloc(nnzC * sizeof(MAT_VAL_TYPE));
-        unsigned char *h_tile_csr_Col_C = (unsigned char *)malloc(nnzC * sizeof(unsigned char));
-        unsigned char *h_tile_csr_Ptr_C = (unsigned char *)malloc(numblkC * BLOCK_SIZE * sizeof(unsigned char));
+        if (ri == 0) {
+            int *h_tile_nnz_C = (int *)malloc((numblkC + 1) * sizeof(int));
+            int *h_tile_ptr_C = (int *)malloc((blkmA + 1) * sizeof(int));
+            int *h_tile_columnidx_C = (int *)malloc(numblkC * sizeof(int));
+            MAT_VAL_TYPE *h_tile_csr_Value_C = (MAT_VAL_TYPE *)malloc(nnzC * sizeof(MAT_VAL_TYPE));
+            unsigned char *h_tile_csr_Col_C = (unsigned char *)malloc(nnzC * sizeof(unsigned char));
+            unsigned char *h_tile_csr_Ptr_C = (unsigned char *)malloc(numblkC * BLOCK_SIZE * sizeof(unsigned char));
 
-        cudaMemcpy(h_tile_nnz_C, d_nnzb_C, (numblkC + 1) * sizeof(int), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_tile_ptr_C, d_blkrowptrC, (blkmA + 1) * sizeof(int), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_tile_columnidx_C, d_blkcolidxC, numblkC * sizeof(int), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_tile_csr_Value_C, d_blkcsr_Val_C, nnzC * sizeof(MAT_VAL_TYPE), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_tile_csr_Col_C, d_blkcsr_Col_C, nnzC * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_tile_csr_Ptr_C, d_blkcsr_Ptr_C, numblkC * BLOCK_SIZE * sizeof(unsigned char), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_nnz_C, d_nnzb_C, (numblkC + 1) * sizeof(int), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_ptr_C, d_blkrowptrC, (blkmA + 1) * sizeof(int), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_columnidx_C, d_blkcolidxC, numblkC * sizeof(int), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_csr_Value_C, d_blkcsr_Val_C, nnzC * sizeof(MAT_VAL_TYPE), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_csr_Col_C, d_blkcsr_Col_C, nnzC * sizeof(unsigned char), cudaMemcpyDeviceToHost);
+            cudaMemcpy(h_tile_csr_Ptr_C, d_blkcsr_Ptr_C, numblkC * BLOCK_SIZE * sizeof(unsigned char), cudaMemcpyDeviceToHost);
 
-        matrixC->tile_ptr = h_tile_ptr_C;
-        matrixC->tile_columnidx = h_tile_columnidx_C;
-        matrixC->tile_nnz = h_tile_nnz_C;
-        matrixC->numtile = numblkC;
-        matrixC->nnz = nnzC;
-        matrixC->m = matrixA->m;
-        matrixC->n = matrixB->n;
-        matrixC->tilem = matrixA->tilem;
-        matrixC->tilen = matrixB->tilen;
-        matrixC->tile_csr_Value = h_tile_csr_Value_C;
-        matrixC->tile_csr_Col = h_tile_csr_Col_C;
-        matrixC->tile_csr_Ptr = h_tile_csr_Ptr_C;
+            matrixC->tile_ptr = h_tile_ptr_C;
+            matrixC->tile_columnidx = h_tile_columnidx_C;
+            matrixC->tile_nnz = h_tile_nnz_C;
+            matrixC->numtile = numblkC;
+            matrixC->nnz = nnzC;
+            matrixC->m = matrixA->m;
+            matrixC->n = matrixB->n;
+            matrixC->tilem = matrixA->tilem;
+            matrixC->tilen = matrixB->tilen;
+            matrixC->tile_csr_Value = h_tile_csr_Value_C;
+            matrixC->tile_csr_Col = h_tile_csr_Col_C;
+            matrixC->tile_csr_Ptr = h_tile_csr_Ptr_C;
+        }
 
 #endif
 
@@ -3160,13 +3160,8 @@ void tilespgemm(SMatrix *matrixA,
         }
     }
 
-    double time_min = time_all[0];
-    for (int ri = 1; ri < REPEAT_NUM; ri++)
-        time_min = time_min > time_all[ri] ? time_all[ri] : time_min;
-
     *nnzC_computed = nnzC;
     *compression_rate = (double)nnzCub / (double)(*nnzC_computed);
-    tile_spgemm_time = time_min;
     *time_tile = tile_spgemm_time;
     *gflops_tile = 2.0 * (double)nnzCub / (tile_spgemm_time * 1e6);
 

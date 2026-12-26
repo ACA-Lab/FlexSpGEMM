@@ -75,7 +75,7 @@ static inline void flex_copy_host_values_to_device(DstT **d_values,
                                                    const SrcT *h_values,
                                                    int n)
 {
-    cudaMalloc((void **)d_values, n * sizeof(DstT));
+    check_cuda(cudaMalloc((void **)d_values, n * sizeof(DstT)));
     if (n <= 0 || h_values == NULL)
     {
         return;
@@ -83,7 +83,7 @@ static inline void flex_copy_host_values_to_device(DstT **d_values,
 
     if constexpr (std::is_same<SrcT, DstT>::value)
     {
-        cudaMemcpy(*d_values, h_values, n * sizeof(DstT), cudaMemcpyHostToDevice);
+        check_cuda(cudaMemcpy(*d_values, h_values, n * sizeof(DstT), cudaMemcpyHostToDevice));
     }
     else
     {
@@ -92,7 +92,7 @@ static inline void flex_copy_host_values_to_device(DstT **d_values,
         {
             h_converted[i] = flex_value_cast<DstT>(h_values[i]);
         }
-        cudaMemcpy(*d_values, h_converted, n * sizeof(DstT), cudaMemcpyHostToDevice);
+        check_cuda(cudaMemcpy(*d_values, h_converted, n * sizeof(DstT), cudaMemcpyHostToDevice));
         free(h_converted);
     }
 }
@@ -121,7 +121,12 @@ static int count_device_array_errors(const T *actual, const U *expected, int n)
     return errors;
 }
 
-int spgemm_cusparse_executor(cusparseHandle_t handle, cusparseSpMatDescr_t matA,
+static void check_cusparse(cusparseStatus_t status) {
+    if (status != CUSPARSE_STATUS_SUCCESS)
+        throw std::runtime_error(cusparseGetErrorString(status));
+}
+
+void spgemm_cusparse_executor(cusparseHandle_t handle, cusparseSpMatDescr_t matA,
                              const int mA,
                              const int nA,
                              const int nnzA,
@@ -153,64 +158,60 @@ int spgemm_cusparse_executor(cusparseHandle_t handle, cusparseSpMatDescr_t matA,
     ComputeType alpha = static_cast<ComputeType>(1.0);
     ComputeType beta = static_cast<ComputeType>(0.0);
 
-    cudaMalloc((void **)d_csrRowPtrC, (mC + 1) * sizeof(int));
+    check_cuda(cudaMalloc((void **)d_csrRowPtrC, (mC + 1) * sizeof(int)));
 
     //--------------------------------------------------------------------------
     // SpGEMM Computation
     cusparseSpGEMMDescr_t spgemmDesc;
-    cusparseSpGEMM_createDescr(&spgemmDesc);
+    check_cusparse(cusparseSpGEMM_createDescr(&spgemmDesc));
 
     // ask bufferSize1 bytes for external memory
-    cusparseSpGEMM_workEstimation(handle, opA, opB,
+    check_cusparse(cusparseSpGEMM_workEstimation(handle, opA, opB,
                                   &alpha, matA, matB, &beta, matC,
                                   computeType, CUSPARSE_SPGEMM_DEFAULT,
-                                  spgemmDesc, &bufferSize1, NULL);
-    cudaMalloc((void **)&dBuffer1, bufferSize1);
+                                  spgemmDesc, &bufferSize1, NULL));
+    check_cuda(cudaMalloc((void **)&dBuffer1, bufferSize1));
     // inspect the matrices A and B to understand the memory requiremnent for
     // the next step
-    cusparseSpGEMM_workEstimation(handle, opA, opB,
+    check_cusparse(cusparseSpGEMM_workEstimation(handle, opA, opB,
                                   &alpha, matA, matB, &beta, matC,
                                   computeType, CUSPARSE_SPGEMM_DEFAULT,
-                                  spgemmDesc, &bufferSize1, dBuffer1);
+                                  spgemmDesc, &bufferSize1, dBuffer1));
 
     // ask bufferSize2 bytes for external memory
-    cusparseSpGEMM_compute(handle, opA, opB,
+    check_cusparse(cusparseSpGEMM_compute(handle, opA, opB,
                            &alpha, matA, matB, &beta, matC,
                            computeType, CUSPARSE_SPGEMM_DEFAULT,
-                           spgemmDesc, &bufferSize2, NULL);
-    cudaMalloc((void **)&dBuffer2, bufferSize2);
+                           spgemmDesc, &bufferSize2, NULL));
+    check_cuda(cudaMalloc((void **)&dBuffer2, bufferSize2));
 
     // compute the intermediate product of A * B
-    cusparseSpGEMM_compute(handle, opA, opB,
+    check_cusparse(cusparseSpGEMM_compute(handle, opA, opB,
                            &alpha, matA, matB, &beta, matC,
                            computeType, CUSPARSE_SPGEMM_DEFAULT,
-                           spgemmDesc, &bufferSize2, dBuffer2);
+                           spgemmDesc, &bufferSize2, dBuffer2));
     // get matrix C non-zero entries C_num_nnz1
     int64_t C_num_rows1, C_num_cols1, C_num_nnz1;
-    cusparseSpMatGetSize(matC, &C_num_rows1, &C_num_cols1, &C_num_nnz1);
+    check_cusparse(cusparseSpMatGetSize(matC, &C_num_rows1, &C_num_cols1, &C_num_nnz1));
     // allocate matrix C
-    cudaMalloc((void **)d_csrColIdxC, C_num_nnz1 * sizeof(int));
-    cudaMalloc((void **)d_csrValC, C_num_nnz1 * sizeof(FlexCusparseValueType));
+    check_cuda(cudaMalloc((void **)d_csrColIdxC, C_num_nnz1 * sizeof(int)));
+    check_cuda(cudaMalloc((void **)d_csrValC, C_num_nnz1 * sizeof(FlexCusparseValueType)));
     // update matC with the new pointers
-    cusparseCsrSetPointers(matC, *d_csrRowPtrC, *d_csrColIdxC, *d_csrValC);
+    check_cusparse(cusparseCsrSetPointers(matC, *d_csrRowPtrC, *d_csrColIdxC, *d_csrValC));
 
     // copy the final products to the matrix C
-    cusparseSpGEMM_copy(handle, opA, opB,
+    check_cusparse(cusparseSpGEMM_copy(handle, opA, opB,
                         &alpha, matA, matB, &beta, matC,
-                        computeType, CUSPARSE_SPGEMM_DEFAULT, spgemmDesc);
+                        computeType, CUSPARSE_SPGEMM_DEFAULT, spgemmDesc));
 
     *nnzC = C_num_nnz1;
 
-    cusparseSpGEMM_destroyDescr(spgemmDesc);
+    check_cusparse(cusparseSpGEMM_destroyDescr(spgemmDesc));
     cudaFree(dBuffer1);
     cudaFree(dBuffer2);
 
-    return 0;
 }
 
-#ifndef BENCH_REPEAT
-#define BENCH_REPEAT 1
-#endif
 int spgemm_cusparse_device_compare(const int mA,
 	                               const int nA,
 	                               const int nnzA,
@@ -238,12 +239,6 @@ int spgemm_cusparse_device_compare(const int mA,
 {
 
 
-    if (check_result && BENCH_REPEAT > 1)
-    {
-        printf("If check_result, Set BENCH_REPEAT to 1.\n");
-        return -1;
-    }
-
     int ret = 0;
     int *d_csrRowPtrA = NULL;
     int *d_csrColIdxA = NULL;
@@ -260,65 +255,49 @@ int spgemm_cusparse_device_compare(const int mA,
     cusparseSpMatDescr_t matC = NULL;
     const cudaDataType valueType = flex_cuda_data_type<FlexCusparseValueType>();
 
-    cudaMalloc((void **)&d_csrRowPtrA, (mA + 1) * sizeof(int));
-    cudaMalloc((void **)&d_csrColIdxA, nnzA * sizeof(int));
-    cudaMemcpy(d_csrRowPtrA, h_csrRowPtrA, (mA + 1) * sizeof(int), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_csrColIdxA, h_csrColIdxA, nnzA * sizeof(int), cudaMemcpyHostToDevice);
+    check_cuda(cudaMalloc((void **)&d_csrRowPtrA, (mA + 1) * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_csrColIdxA, nnzA * sizeof(int)));
+    check_cuda(cudaMemcpy(d_csrRowPtrA, h_csrRowPtrA, (mA + 1) * sizeof(int), cudaMemcpyHostToDevice));
+    check_cuda(cudaMemcpy(d_csrColIdxA, h_csrColIdxA, nnzA * sizeof(int), cudaMemcpyHostToDevice));
     flex_copy_host_values_to_device(&d_csrValA, h_csrValA, nnzA);
 
-    cudaMalloc((void **)&d_csrRowPtrB, (mB + 1) * sizeof(int));
-    cudaMalloc((void **)&d_csrColIdxB, nnzB * sizeof(int));
-    cudaMemcpy(d_csrRowPtrB, h_csrRowPtrB, (mB + 1) * sizeof(int), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_csrColIdxB, h_csrColIdxB, nnzB * sizeof(int), cudaMemcpyHostToDevice);
+    check_cuda(cudaMalloc((void **)&d_csrRowPtrB, (mB + 1) * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_csrColIdxB, nnzB * sizeof(int)));
+    check_cuda(cudaMemcpy(d_csrRowPtrB, h_csrRowPtrB, (mB + 1) * sizeof(int), cudaMemcpyHostToDevice));
+    check_cuda(cudaMemcpy(d_csrColIdxB, h_csrColIdxB, nnzB * sizeof(int), cudaMemcpyHostToDevice));
     flex_copy_host_values_to_device(&d_csrValB, h_csrValB, nnzB);
 
-    cusparseCreate(&handle);
-    cusparseCreateCsr(&matA, mA, nA, nnzA,
+    check_cusparse(cusparseCreate(&handle));
+    check_cusparse(cusparseCreateCsr(&matA, mA, nA, nnzA,
                       d_csrRowPtrA, d_csrColIdxA, d_csrValA,
                       CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
                       CUSPARSE_INDEX_BASE_ZERO,
-                      valueType);
-    cusparseCreateCsr(&matB, mB, nB, nnzB,
+                      valueType));
+    check_cusparse(cusparseCreateCsr(&matB, mB, nB, nnzB,
                       d_csrRowPtrB, d_csrColIdxB, d_csrValB,
                       CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
                       CUSPARSE_INDEX_BASE_ZERO,
-                      valueType);
-    cusparseCreateCsr(&matC, mA, nB, 0,
-                      NULL, NULL, NULL,
-                      CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
-                      CUSPARSE_INDEX_BASE_ZERO,
-                      valueType);
-
-    printf("  Benchmark cuSPARSE Runs  : %d\n", BENCH_REPEAT);
-    printf("  Status                   : Running...\n");
-
+                      valueType));
     struct timeval t1, t2;
-    cudaDeviceSynchronize();
-    gettimeofday(&t1, NULL);
-
-    for (int i = 0; i < BENCH_REPEAT; i++)
-    {
+    for (int pass = 0; pass < 2; ++pass) {
+        check_cusparse(cusparseCreateCsr(&matC, mA, nB, 0, nullptr, nullptr, nullptr,
+                          CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I, CUSPARSE_INDEX_BASE_ZERO, valueType));
+        check_cuda(cudaDeviceSynchronize());
+        gettimeofday(&t1, NULL);
         spgemm_cusparse_executor(handle, matA, mA, nA, nnzA, d_csrRowPtrA, d_csrColIdxA, d_csrValA,
                                  matB, mB, nB, nnzB, d_csrRowPtrB, d_csrColIdxB, d_csrValB,
                                  matC, mC, nC, nnzC, &d_csrRowPtrC, &d_csrColIdxC, &d_csrValC);
-
-        if (check_result != 1 || i != BENCH_REPEAT - 1)
-        {
+        check_cuda(cudaDeviceSynchronize());
+        gettimeofday(&t2, NULL);
+        if (pass == 0) {
+            cusparseDestroySpMat(matC);
             cudaFree(d_csrRowPtrC);
             cudaFree(d_csrColIdxC);
             cudaFree(d_csrValC);
-            d_csrRowPtrC = NULL;
-            d_csrColIdxC = NULL;
-            d_csrValC = NULL;
         }
     }
-
-    cudaDeviceSynchronize();
-    gettimeofday(&t2, NULL);
-
     printf("  Status                   : Completed.\n");
     double time_cuda_spgemm = (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
-    time_cuda_spgemm /= BENCH_REPEAT;
     *time_segmerge = time_cuda_spgemm;
     if (!*nnzC && nnzCub) ret = -1;
     *compression_rate = *nnzC ? (double)nnzCub / (double)*nnzC : 0;

@@ -54,11 +54,11 @@ python data/download.py --names m_t1
 python scripts/run.py --figure 8 --names m_t1 --baselines
 ```
 
-Run all experiments on GPUs 0 and 1.
+Run all experiments on GPU 0.
 
 ```bash
 python data/download.py
-python scripts/run.py --all --baselines --gpus 0 1
+python scripts/run.py --all --baselines --gpus 0
 ```
 
 | Figure | Experiment |

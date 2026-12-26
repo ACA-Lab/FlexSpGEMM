@@ -67,6 +67,27 @@ __global__ void ab_wide_spa(int rows, int words, const int *a_ptr, const int *a_
 
 __constant__ int d_SMEM_LRG_TH;
 
+struct TileQueue {
+    int *count, *ids;
+    __device__ void push(int tile) const {
+        ids[atomicAdd(count, 1)] = tile;
+    }
+};
+
+__device__ __forceinline__ void classify_tile(int tile, int nnz, TileQueue tiny, TileQueue small,
+                                               TileQueue large, TileQueue dense, TileQueue full) {
+    if (!nnz) return;
+    if (nnz > d_SMEM_LRG_TH) {
+        (nnz == SMEM_DNS_TH ? full : dense).push(tile);
+    } else if (nnz <= SMEM_TNY_TH) {
+        tiny.push(tile);
+    } else if (nnz <= SMEM_SML_TH) {
+        small.push(tile);
+    } else {
+        large.push(tile);
+    }
+}
+
 __device__ __forceinline__
 size_t align_up(size_t x, size_t a) {
     return (x + a - 1) & ~(a - 1);
@@ -305,7 +326,7 @@ __global__ void tile2csr_device_count_rows_kernel(const int m,
     for (int tile_id = d_tile_ptr[tile_row]; tile_id < d_tile_ptr[tile_row + 1]; tile_id++)
     {
         const int tilennz = d_tile_nnz[tile_id + 1] - d_tile_nnz[tile_id];
-        const int ptr_offset = tile_id * tile_size_m + local_row;
+        const size_t ptr_offset = size_t(tile_id) * tile_size_m + local_row;
         const int start = d_tile_csr_Ptr[ptr_offset];
         const int end = local_row == rowlen - 1 ? tilennz : d_tile_csr_Ptr[ptr_offset + 1];
         count += end - start;
@@ -344,7 +365,7 @@ __global__ void tile2csr_device_fill_rows_kernel(const int m,
         const int tile_col = d_tile_columnidx[tile_id];
         const int tilennz = d_tile_nnz[tile_id + 1] - d_tile_nnz[tile_id];
         const int tile_nnz_offset = d_tile_nnz[tile_id];
-        const int ptr_offset = tile_id * tile_size_m + local_row;
+        const size_t ptr_offset = size_t(tile_id) * tile_size_m + local_row;
         const int start = d_tile_csr_Ptr[ptr_offset];
         const int end = local_row == rowlen - 1 ? tilennz : d_tile_csr_Ptr[ptr_offset + 1];
 
@@ -939,31 +960,12 @@ __global__ void flexspgemm_step3_cuda_kernel_2level_quadwarp(const int *d_blkrow
             {
                 d_nnzb_C[tilei] = nnzcnt_sum;
 
-                if (!FLEX_TENSOR_ONLY && nnzcnt_sum <= SMEM_TNY_TH && nnzcnt_sum != 0)
-                {
-                    int pos = atomicAdd(s_blksmem_tny_cnt_local, 1);
-                    s_blkid_smem_tny_local[pos] = tilei;
-                }
-                else if (!FLEX_TENSOR_ONLY && SMEM_TNY_TH < nnzcnt_sum && nnzcnt_sum <= SMEM_SML_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_sml_cnt_local, 1);
-                    s_blkid_smem_sml_local[pos] = tilei;
-                }
-                else if (!FLEX_TENSOR_ONLY && SMEM_SML_TH < nnzcnt_sum && nnzcnt_sum <= d_SMEM_LRG_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_lrg_cnt_local, 1);
-                    s_blkid_smem_lrg_local[pos] = tilei;
-                }
-                else if (d_SMEM_LRG_TH < nnzcnt_sum && nnzcnt_sum < SMEM_DNS_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_dns_cnt_local, 1);
-                    s_blkid_smem_dns_local[pos] = tilei;
-                }
-                else if (nnzcnt_sum >= SMEM_DNS_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_ful_cnt_local, 1);
-                    s_blkid_smem_ful_local[pos] = tilei;
-                }
+                classify_tile(tilei, nnzcnt_sum,
+                    {s_blksmem_tny_cnt_local, s_blkid_smem_tny_local},
+                    {s_blksmem_sml_cnt_local, s_blkid_smem_sml_local},
+                    {s_blksmem_lrg_cnt_local, s_blkid_smem_lrg_local},
+                    {s_blksmem_dns_cnt_local, s_blkid_smem_dns_local},
+                    {s_blksmem_ful_cnt_local, s_blkid_smem_ful_local});
             }
         }
         }
@@ -1311,31 +1313,12 @@ __global__ void flexspgemm_step3_cuda_kernel_2level_halfwarp(const int *d_blkrow
             {
                 d_nnzb_C[tilei] = nnzcnt_sum;
 
-                if (!FLEX_TENSOR_ONLY && nnzcnt_sum <= SMEM_TNY_TH && nnzcnt_sum != 0)
-                {
-                    int pos = atomicAdd(s_blksmem_tny_cnt_local, 1);
-                    s_blkid_smem_tny_local[pos] = tilei;
-                }
-                else if (!FLEX_TENSOR_ONLY && SMEM_TNY_TH < nnzcnt_sum && nnzcnt_sum <= SMEM_SML_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_sml_cnt_local, 1);
-                    s_blkid_smem_sml_local[pos] = tilei;
-                }
-                else if (!FLEX_TENSOR_ONLY && SMEM_SML_TH < nnzcnt_sum && nnzcnt_sum <= d_SMEM_LRG_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_lrg_cnt_local, 1);
-                    s_blkid_smem_lrg_local[pos] = tilei;
-                }
-                else if (d_SMEM_LRG_TH < nnzcnt_sum && nnzcnt_sum < SMEM_DNS_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_dns_cnt_local, 1);
-                    s_blkid_smem_dns_local[pos] = tilei;
-                }
-                else if (nnzcnt_sum >= SMEM_DNS_TH)
-                {
-                    int pos = atomicAdd(s_blksmem_ful_cnt_local, 1);
-                    s_blkid_smem_ful_local[pos] = tilei;
-                }
+                classify_tile(tilei, nnzcnt_sum,
+                    {s_blksmem_tny_cnt_local, s_blkid_smem_tny_local},
+                    {s_blksmem_sml_cnt_local, s_blkid_smem_sml_local},
+                    {s_blksmem_lrg_cnt_local, s_blkid_smem_lrg_local},
+                    {s_blksmem_dns_cnt_local, s_blkid_smem_dns_local},
+                    {s_blksmem_ful_cnt_local, s_blkid_smem_ful_local});
             }
         }
     }
@@ -1706,31 +1689,12 @@ __global__ void flexspgemm_step3_cuda_kernel_2level_warp(const int *d_blkrowptrA
                 {
                     d_nnzb_C[tilei] = nnzcnt_sum;
 
-                    if (!FLEX_TENSOR_ONLY && nnzcnt_sum <= SMEM_TNY_TH && nnzcnt_sum != 0)
-                    {
-                        int pos = atomicAdd(s_blksmem_tny_cnt_local, 1);
-                        s_blkid_smem_tny_local[pos] = tilei;
-                    }
-                    else if (!FLEX_TENSOR_ONLY && SMEM_TNY_TH < nnzcnt_sum && nnzcnt_sum <= SMEM_SML_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_sml_cnt_local, 1);
-                        s_blkid_smem_sml_local[pos] = tilei;
-                    }
-                    else if (!FLEX_TENSOR_ONLY && SMEM_SML_TH < nnzcnt_sum && nnzcnt_sum <= d_SMEM_LRG_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_lrg_cnt_local, 1);
-                        s_blkid_smem_lrg_local[pos] = tilei;
-                    }
-                    else if (d_SMEM_LRG_TH < nnzcnt_sum && nnzcnt_sum < SMEM_DNS_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_dns_cnt_local, 1);
-                        s_blkid_smem_dns_local[pos] = tilei;
-                    }
-                    else if (nnzcnt_sum >= SMEM_DNS_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_ful_cnt_local, 1);
-                        s_blkid_smem_ful_local[pos] = tilei;
-                    }
+                    classify_tile(tilei, nnzcnt_sum,
+                        {s_blksmem_tny_cnt_local, s_blkid_smem_tny_local},
+                        {s_blksmem_sml_cnt_local, s_blkid_smem_sml_local},
+                        {s_blksmem_lrg_cnt_local, s_blkid_smem_lrg_local},
+                        {s_blksmem_dns_cnt_local, s_blkid_smem_dns_local},
+                        {s_blksmem_ful_cnt_local, s_blkid_smem_ful_local});
                 }
             }
         }
@@ -2032,31 +1996,12 @@ __global__ void flexspgemm_step3_cuda_kernel_dns_halfwarp(const int *d_blkrowptr
                 {
                     d_nnzb_C[tilei] = nnzcnt_sum;
 
-                    if (!FLEX_TENSOR_ONLY && nnzcnt_sum <= SMEM_TNY_TH && nnzcnt_sum != 0)
-                    {
-                        int pos = atomicAdd(s_blksmem_tny_cnt_local, 1);
-                        s_blkid_smem_tny_local[pos] = tilei;
-                    }
-                    else if (!FLEX_TENSOR_ONLY && SMEM_TNY_TH < nnzcnt_sum && nnzcnt_sum <= SMEM_SML_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_sml_cnt_local, 1);
-                        s_blkid_smem_sml_local[pos] = tilei;
-                    }
-                    else if (!FLEX_TENSOR_ONLY && SMEM_SML_TH < nnzcnt_sum && nnzcnt_sum <= d_SMEM_LRG_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_lrg_cnt_local, 1);
-                        s_blkid_smem_lrg_local[pos] = tilei;
-                    }
-                    else if (d_SMEM_LRG_TH < nnzcnt_sum && nnzcnt_sum < SMEM_DNS_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_dns_cnt_local, 1);
-                        s_blkid_smem_dns_local[pos] = tilei;
-                    }
-                    else if (nnzcnt_sum >= SMEM_DNS_TH)
-                    {
-                        int pos = atomicAdd(s_blksmem_ful_cnt_local, 1);
-                        s_blkid_smem_ful_local[pos] = tilei;
-                    }
+                    classify_tile(tilei, nnzcnt_sum,
+                        {s_blksmem_tny_cnt_local, s_blkid_smem_tny_local},
+                        {s_blksmem_sml_cnt_local, s_blkid_smem_sml_local},
+                        {s_blksmem_lrg_cnt_local, s_blkid_smem_lrg_local},
+                        {s_blksmem_dns_cnt_local, s_blkid_smem_dns_local},
+                        {s_blksmem_ful_cnt_local, s_blkid_smem_ful_local});
                 }
             }
         }
@@ -3899,12 +3844,12 @@ void flexspgemm(SMatrixA *matrixA,
     }
     else
     {
-        cudaMalloc((void **)&d_blkrowptrA, (blkmA + 1) * sizeof(int));
-        cudaMalloc((void **)&d_blkcolidxA, numblkA * sizeof(int));
-        cudaMalloc((void **)&d_nnzb_A, (numblkA + 1) * sizeof(int));
-        cudaMalloc((void **)&d_blkcsr_Val_A, nnzA * sizeof(MAT_VAL_TYPE));
-        cudaMalloc((void **)&d_blkcsr_Col_A, nnzA * sizeof(TILE_CSR_COL_TYPE_A));
-        cudaMalloc((void **)&d_blkcsr_Ptr_A, numblkA * TILE_SIZE_M * sizeof(TILE_CSR_PTR_TYPE));
+        check_cuda(cudaMalloc((void **)&d_blkrowptrA, (blkmA + 1) * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkcolidxA, numblkA * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_nnzb_A, (numblkA + 1) * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Val_A, nnzA * sizeof(MAT_VAL_TYPE)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Col_A, nnzA * sizeof(TILE_CSR_COL_TYPE_A)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Ptr_A, numblkA * TILE_SIZE_M * sizeof(TILE_CSR_PTR_TYPE)));
 
         cudaMemcpy(d_blkrowptrA, blkrowptrA, (blkmA + 1) * sizeof(int), cudaMemcpyHostToDevice);
         cudaMemcpy(d_blkcolidxA, blkcolidxA, numblkA * sizeof(int), cudaMemcpyHostToDevice);
@@ -3949,14 +3894,14 @@ void flexspgemm(SMatrixA *matrixA,
     }
     else
     {
-        cudaMalloc((void **)&d_blkcolptrB, (blknB + 1) * sizeof(int));
-        cudaMalloc((void **)&d_blkrowidxB, numblkB * sizeof(int));
-        cudaMalloc((void **)&d_blkrowptrB, (blkmB + 1) * sizeof(int));
-        cudaMalloc((void **)&d_blkcolidxB, numblkB * sizeof(int));
-        cudaMalloc((void **)&d_nnzb_B, (numblkB + 1) * sizeof(int));
-        cudaMalloc((void **)&d_blkcsr_Val_B, nnzB * sizeof(MAT_VAL_TYPE));
-        cudaMalloc((void **)&d_blkcsr_Col_B, nnzB * sizeof(TILE_CSR_COL_TYPE_B));
-        cudaMalloc((void **)&d_blkcsr_Ptr_B, numblkB * TILE_SIZE_N * sizeof(TILE_CSR_PTR_TYPE));
+        check_cuda(cudaMalloc((void **)&d_blkcolptrB, (blknB + 1) * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkrowidxB, numblkB * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkrowptrB, (blkmB + 1) * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkcolidxB, numblkB * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_nnzb_B, (numblkB + 1) * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Val_B, nnzB * sizeof(MAT_VAL_TYPE)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Col_B, nnzB * sizeof(TILE_CSR_COL_TYPE_B)));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Ptr_B, numblkB * TILE_SIZE_N * sizeof(TILE_CSR_PTR_TYPE)));
 
         cudaMemcpy(d_blkcolptrB, blkcolptrB, (blknB + 1) * sizeof(int), cudaMemcpyHostToDevice);
         cudaMemcpy(d_blkrowidxB, blkrowidxB, numblkB * sizeof(int), cudaMemcpyHostToDevice);
@@ -3974,8 +3919,8 @@ void flexspgemm(SMatrixA *matrixA,
     // Only the dense intersection kernel reads these quadratic bitmaps.
 #if USE_DENSE
 
-    cudaMalloc((void **)&d_blk_intersec_bitmask_A, blkmA * blk_intersec_bitmask_len * sizeof(unsigned int));
-    cudaMalloc((void **)&d_blk_intersec_bitmask_B, blknB * blk_intersec_bitmask_len * sizeof(unsigned int));
+    check_cuda(cudaMalloc((void **)&d_blk_intersec_bitmask_A, blkmA * blk_intersec_bitmask_len * sizeof(unsigned int)));
+    check_cuda(cudaMalloc((void **)&d_blk_intersec_bitmask_B, blknB * blk_intersec_bitmask_len * sizeof(unsigned int)));
     cudaMemset(d_blk_intersec_bitmask_A, 0, blkmA * blk_intersec_bitmask_len * sizeof(unsigned int));
     cudaMemset(d_blk_intersec_bitmask_B, 0, blknB * blk_intersec_bitmask_len * sizeof(unsigned int));
 
@@ -4009,7 +3954,7 @@ void flexspgemm(SMatrixA *matrixA,
     }
     else
     {
-        cudaMalloc((void **)&d_blkmaskB, numblkB * TILE_SIZE_N * MaskNumB * sizeof(TILE_MASK_TYPE_B));
+        check_cuda(cudaMalloc((void **)&d_blkmaskB, numblkB * TILE_SIZE_N * MaskNumB * sizeof(TILE_MASK_TYPE_B)));
         cudaMemcpy(d_blkmaskB, blkmaskB, numblkB * TILE_SIZE_N * MaskNumB * sizeof(TILE_MASK_TYPE_B), cudaMemcpyHostToDevice);
     }
 
@@ -4020,7 +3965,7 @@ void flexspgemm(SMatrixA *matrixA,
     }
     else
     {
-        cudaMalloc((void **)&d_blkmaskA, numblkA * TILE_SIZE_M * MaskNumA * sizeof(TILE_MASK_TYPE_A));
+        check_cuda(cudaMalloc((void **)&d_blkmaskA, numblkA * TILE_SIZE_M * MaskNumA * sizeof(TILE_MASK_TYPE_A)));
         cudaMemcpy(d_blkmaskA, blkmaskA, numblkA * TILE_SIZE_M * MaskNumA * sizeof(TILE_MASK_TYPE_A), cudaMemcpyHostToDevice);
     }
 
@@ -4073,8 +4018,8 @@ void flexspgemm(SMatrixA *matrixA,
     int nnzC = 0;
     double flexspgemm_time = 0;
 
-    tc_threshold = FLEX_TENSOR_ONLY ? 0 : ((tc_threshold == 0) ? 1 : tc_threshold);
-    cudaMemcpyToSymbol(d_SMEM_LRG_TH, &tc_threshold, sizeof(int));
+    if (FLEX_TENSOR_ONLY) tc_threshold = 0;
+    check_cuda(cudaMemcpyToSymbol(d_SMEM_LRG_TH, &tc_threshold, sizeof(int)));
 
     int nstreams = 5;
 
@@ -4084,33 +4029,21 @@ void flexspgemm(SMatrixA *matrixA,
         cudaStreamCreate(&(streams[i]));
     }
 
-    double time_all[REPEAT_NUM];
-    int numblkC_all[REPEAT_NUM] = {0};
-    int nnzC_all[REPEAT_NUM] = {0};
-    int blksmem_tny_cnt_all[REPEAT_NUM] = {0};
-    int blksmem_sml_cnt_all[REPEAT_NUM] = {0};
-    int blksmem_lrg_cnt_all[REPEAT_NUM] = {0};
-    int blksmem_dns_cnt_all[REPEAT_NUM] = {0};
-    int blksmem_ful_cnt_all[REPEAT_NUM] = {0};
-#if TIMING
-    double time_symbolic_all[REPEAT_NUM] = {0.0};
-    double time_numeric_all[REPEAT_NUM] = {0.0};
-    double time_malloc_all[REPEAT_NUM] = {0.0};
-#endif
-
+    int blksmem_tny_cnt, blksmem_sml_cnt, blksmem_lrg_cnt, blksmem_dns_cnt, blksmem_ful_cnt;
     int *d_blksmem_tny_cnt;
     int *d_blksmem_sml_cnt;
     int *d_blksmem_lrg_cnt;
     int *d_blksmem_dns_cnt;
     int *d_blksmem_ful_cnt;
 
-    cudaMalloc((void **)&d_blksmem_tny_cnt, 1 * sizeof(int));
-    cudaMalloc((void **)&d_blksmem_sml_cnt, 1 * sizeof(int));
-    cudaMalloc((void **)&d_blksmem_lrg_cnt, 1 * sizeof(int));
-    cudaMalloc((void **)&d_blksmem_dns_cnt, 1 * sizeof(int));
-    cudaMalloc((void **)&d_blksmem_ful_cnt, 1 * sizeof(int));
+    check_cuda(cudaMalloc((void **)&d_blksmem_tny_cnt, 1 * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_blksmem_sml_cnt, 1 * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_blksmem_lrg_cnt, 1 * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_blksmem_dns_cnt, 1 * sizeof(int)));
+    check_cuda(cudaMalloc((void **)&d_blksmem_ful_cnt, 1 * sizeof(int)));
 
-    for (int ri = 0; ri < REPEAT_NUM; ri++)
+    // Warm up once, then report the second product.
+    for (int ri = 0; ri < 2; ++ri)
     {
         // call cuda kernel
         struct timeval tstart, tend;
@@ -4123,7 +4056,7 @@ void flexspgemm(SMatrixA *matrixA,
 #endif
 
 	        int *d_blkrowptrC;
-	        cudaMalloc((void **)&d_blkrowptrC, (blkmA + 1) * sizeof(int));
+	        check_cuda(cudaMalloc((void **)&d_blkrowptrC, (blkmA + 1) * sizeof(int)));
 
 #if TIMING
         *time_malloc = 0;
@@ -4185,7 +4118,7 @@ void flexspgemm(SMatrixA *matrixA,
         }
 
 #if TIMING
-        cudaDeviceSynchronize();
+        check_cuda(cudaDeviceSynchronize());
         gettimeofday(&t2, NULL);
         *time_symbolic += (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
 #endif
@@ -4195,14 +4128,14 @@ void flexspgemm(SMatrixA *matrixA,
     gettimeofday(&t1, NULL);
 #endif
         check_cuda(cudaGetLastError());
-        if (numblkC <= 0 || numblkC >= INT_MAX / TILE_SIZE_M)
+        if (numblkC <= 0 || numblkC == INT_MAX)
             throw std::runtime_error("invalid output tile count");
         int *d_blkrowidxC;
-        cudaMalloc((void **)&d_blkrowidxC, numblkC * sizeof(int));
+        check_cuda(cudaMalloc((void **)&d_blkrowidxC, numblkC * sizeof(int)));
         int *d_blkcolidxC;
-        cudaMalloc((void **)&d_blkcolidxC, numblkC * sizeof(int));
+        check_cuda(cudaMalloc((void **)&d_blkcolidxC, numblkC * sizeof(int)));
         int *d_has_dense_calculated;
-        cudaMalloc((void**)&d_has_dense_calculated, numblkC * sizeof(int));
+        check_cuda(cudaMalloc((void**)&d_has_dense_calculated, numblkC * sizeof(int)));
         cudaMemset(d_has_dense_calculated, 0, numblkC * sizeof(int));
 
 #if TIMING
@@ -4253,7 +4186,7 @@ void flexspgemm(SMatrixA *matrixA,
         }
 
 #if TIMING
-        cudaDeviceSynchronize();
+        check_cuda(cudaDeviceSynchronize());
         gettimeofday(&t2, NULL);
         *time_symbolic += (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
 
@@ -4263,25 +4196,20 @@ void flexspgemm(SMatrixA *matrixA,
         gettimeofday(&t1, NULL);
 #endif
 
-        long long int lengthC =  (long long int)numblkC * TILE_SIZE_M;
+        const size_t lengthC = size_t(numblkC) * TILE_SIZE_M;
 
         TILE_CSR_PTR_TYPE *d_blkcsr_Ptr_C;
-        cudaMalloc((void **)&d_blkcsr_Ptr_C, lengthC * sizeof(TILE_CSR_PTR_TYPE));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Ptr_C, lengthC * sizeof(TILE_CSR_PTR_TYPE)));
         cudaMemset(d_blkcsr_Ptr_C, 0, lengthC * sizeof(TILE_CSR_PTR_TYPE));
-        
-        if (d_blkcsr_Ptr_C == NULL)
-        {
-            printf("d_blkcsr_Ptr_C failed\n");
-        }
 
         // tile_nnz_C
         int *d_nnzb_C;
-        cudaMalloc((void **)&d_nnzb_C, (numblkC + 1) * sizeof(int));
+        check_cuda(cudaMalloc((void **)&d_nnzb_C, (numblkC + 1) * sizeof(int)));
         
         cudaMemset(d_nnzb_C, 0, (numblkC + 1) * sizeof(int));
 
         TILE_MASK_TYPE_B *d_blkmaskC;
-        cudaMalloc((void **)&d_blkmaskC, lengthC * MaskNumC * sizeof(TILE_MASK_TYPE_B)); // tile_size_k
+        check_cuda(cudaMalloc((void **)&d_blkmaskC, lengthC * MaskNumC * sizeof(TILE_MASK_TYPE_B))); // tile_size_k
 
         int *d_blkid_smem_tny;
         int *d_blkid_smem_sml;
@@ -4289,11 +4217,11 @@ void flexspgemm(SMatrixA *matrixA,
         int *d_blkid_smem_dns;
         int *d_blkid_smem_ful;
 
-        cudaMalloc((void **)&d_blkid_smem_tny, numblkC * sizeof(int));
-        cudaMalloc((void **)&d_blkid_smem_sml, numblkC * sizeof(int));
-        cudaMalloc((void **)&d_blkid_smem_lrg, numblkC * sizeof(int));
-        cudaMalloc((void **)&d_blkid_smem_dns, numblkC * sizeof(int));
-        cudaMalloc((void **)&d_blkid_smem_ful, numblkC * sizeof(int));
+        check_cuda(cudaMalloc((void **)&d_blkid_smem_tny, numblkC * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkid_smem_sml, numblkC * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkid_smem_lrg, numblkC * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkid_smem_dns, numblkC * sizeof(int)));
+        check_cuda(cudaMalloc((void **)&d_blkid_smem_ful, numblkC * sizeof(int)));
 
         cudaMemset(d_blksmem_tny_cnt, 0, 1 * sizeof(int));
         cudaMemset(d_blksmem_sml_cnt, 0, 1 * sizeof(int));
@@ -4381,7 +4309,7 @@ void flexspgemm(SMatrixA *matrixA,
         cudaMemcpy(&nnzC, &d_nnzb_C[numblkC], sizeof(int), cudaMemcpyDeviceToHost);
 
 #if TIMING
-        cudaDeviceSynchronize();
+        check_cuda(cudaDeviceSynchronize());
         gettimeofday(&t2, NULL);
         *time_symbolic += (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
 #endif
@@ -4391,26 +4319,15 @@ void flexspgemm(SMatrixA *matrixA,
 #endif
 
         TILE_CSR_COL_TYPE_B *d_blkcsr_Col_C;
-        cudaMalloc((void **)&d_blkcsr_Col_C, nnzC * sizeof(TILE_CSR_COL_TYPE_B));
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Col_C, nnzC * sizeof(TILE_CSR_COL_TYPE_B)));
         MAT_VAL_TYPE *d_blkcsr_Val_C;
-        cudaMalloc((void **)&d_blkcsr_Val_C, nnzC * sizeof(MAT_VAL_TYPE));
-
-        int blksmem_tny_cnt = 0;
-        int blksmem_sml_cnt = 0;
-        int blksmem_lrg_cnt = 0;
-        int blksmem_dns_cnt = 0;
-        int blksmem_ful_cnt = 0;
+        check_cuda(cudaMalloc((void **)&d_blkcsr_Val_C, nnzC * sizeof(MAT_VAL_TYPE)));
 
         cudaMemcpy(&blksmem_tny_cnt, d_blksmem_tny_cnt, sizeof(int), cudaMemcpyDeviceToHost);
         cudaMemcpy(&blksmem_sml_cnt, d_blksmem_sml_cnt, sizeof(int), cudaMemcpyDeviceToHost);
         cudaMemcpy(&blksmem_lrg_cnt, d_blksmem_lrg_cnt, sizeof(int), cudaMemcpyDeviceToHost);
         cudaMemcpy(&blksmem_dns_cnt, d_blksmem_dns_cnt, sizeof(int), cudaMemcpyDeviceToHost);
         cudaMemcpy(&blksmem_ful_cnt, d_blksmem_ful_cnt, sizeof(int), cudaMemcpyDeviceToHost);
-        blksmem_tny_cnt_all[ri] = blksmem_tny_cnt;
-        blksmem_sml_cnt_all[ri] = blksmem_sml_cnt;
-        blksmem_lrg_cnt_all[ri] = blksmem_lrg_cnt;
-        blksmem_dns_cnt_all[ri] = blksmem_dns_cnt;
-        blksmem_ful_cnt_all[ri] = blksmem_ful_cnt;
 
 #if TIMING
         gettimeofday(&t2, NULL);
@@ -4427,7 +4344,6 @@ void flexspgemm(SMatrixA *matrixA,
         gettimeofday(&t1, NULL);
 #endif
 
-    // tiny : 1 - 32
     if (blksmem_tny_cnt)
     {
         #if USE_COOPERATION
@@ -4455,7 +4371,6 @@ void flexspgemm(SMatrixA *matrixA,
         #endif
     }
 
-    // small : 33 - 64
     if (blksmem_sml_cnt)
     {
         #if USE_COOPERATION
@@ -4483,7 +4398,6 @@ void flexspgemm(SMatrixA *matrixA,
         #endif
     }
 
-    // large : 65 - 128
     if (blksmem_lrg_cnt)
     {
         num_threads = STEP4_THREADS;
@@ -4498,7 +4412,6 @@ void flexspgemm(SMatrixA *matrixA,
                                                                                                         d_spec_intersection_cnt, d_spec_intersection_posa, d_spec_intersection_posb);
     }
 
-    // dns : 129 - dns
     if (blksmem_dns_cnt)
     {
         #if FLEX_FP16_WMMA_SUPPORTED && USE_TENSORCORE
@@ -4561,7 +4474,6 @@ void flexspgemm(SMatrixA *matrixA,
         #endif
     }
 
-    // ful : 256
     if (blksmem_ful_cnt)
     {
         #if FLEX_FP16_WMMA_SUPPORTED && USE_TENSORCORE
@@ -4625,27 +4537,18 @@ void flexspgemm(SMatrixA *matrixA,
     }
 
 #if TIMING
-        cudaDeviceSynchronize();
+        check_cuda(cudaDeviceSynchronize());
         gettimeofday(&t2, NULL);
         *time_numeric = (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
 
 #endif
 
-        cudaDeviceSynchronize();
+        check_cuda(cudaDeviceSynchronize());
         gettimeofday(&tend, NULL);
-        double time = (tend.tv_sec - tstart.tv_sec) * 1000.0 + (tend.tv_usec - tstart.tv_usec) / 1000.0;
-        time_all[ri] = time;
-        flexspgemm_time += time;
-        numblkC_all[ri] = numblkC;
-        nnzC_all[ri] = nnzC;
-#if TIMING
-        time_symbolic_all[ri] = *time_symbolic;
-        time_numeric_all[ri] = *time_numeric;
-        time_malloc_all[ri] = *time_malloc;
-#endif
+        flexspgemm_time = (tend.tv_sec - tstart.tv_sec) * 1000.0 + (tend.tv_usec - tstart.tv_usec) / 1000.0;
 
 #if CHECK_RESULT
-        if (standalone && ri == REPEAT_NUM - 1)
+        if (standalone && ri == 1)
         {
             matrixC->numtile = numblkC;
             matrixC->nnz = nnzC;
@@ -4694,38 +4597,11 @@ void flexspgemm(SMatrixA *matrixA,
         }
     }
 
-    int time_order[REPEAT_NUM];
-    for (int ri = 0; ri < REPEAT_NUM; ri++)
-    {
-        time_order[ri] = ri;
-    }
-    for (int i = 1; i < REPEAT_NUM; i++)
-    {
-        int key = time_order[i];
-        int j = i - 1;
-        while (j >= 0 && time_all[time_order[j]] > time_all[key])
-        {
-            time_order[j + 1] = time_order[j];
-            j--;
-        }
-        time_order[j + 1] = key;
-    }
-    const int selected_ri = time_order[REPEAT_NUM / 2];
-
-    numblkC = numblkC_all[selected_ri];
-    nnzC = nnzC_all[selected_ri];
     *nnzC_computed = nnzC;
     *compression_rate = (double)nnzCub / (double)(*nnzC_computed);
-    flexspgemm_time = time_all[selected_ri];
     *time_flexspgemm = flexspgemm_time;
     *gflops_flexspgemm = 2.0 * (double)nnzCub / (flexspgemm_time * 1e6);
 
-#if TIMING
-    *time_symbolic = time_symbolic_all[selected_ri];
-    *time_numeric = time_numeric_all[selected_ri];
-    *time_malloc = time_malloc_all[selected_ri];
-
-#endif
     if (standalone) {
 #if TIMING
     printf("\n[Symbolic Stage]\n");
@@ -4744,15 +4620,15 @@ void flexspgemm(SMatrixA *matrixA,
     printf("  %-10s  %10s  %12s  %10s\n",
            "----------", "----------", "------------", "----------");
     printf("  %-10s  %10d  %12d  %10d\n",
-           "Tiny",  blksmem_tny_cnt_all[selected_ri], SMEM_TNY_TH, THREADS_USED_TNY_OUT);
+           "Tiny",  blksmem_tny_cnt, std::min(tc_threshold, SMEM_TNY_TH), THREADS_USED_TNY_OUT);
     printf("  %-10s  %10d  %12d  %10d\n",
-           "Small", blksmem_sml_cnt_all[selected_ri], SMEM_SML_TH, THREADS_USED_SML_OUT);
+           "Small", blksmem_sml_cnt, std::min(tc_threshold, SMEM_SML_TH), THREADS_USED_SML_OUT);
     printf("  %-10s  %10d  %12d  %10d\n",
-           "Large", blksmem_lrg_cnt_all[selected_ri], tc_threshold, THREADS_USED_LRG_OUT);
+           "Large", blksmem_lrg_cnt, tc_threshold, THREADS_USED_LRG_OUT);
     printf("  %-10s  %10d  %12d  %10d\n",
-           "Dense", blksmem_dns_cnt_all[selected_ri], SMEM_DNS_TH, THREADS_USED_DNS_OUT);
+           "Dense", blksmem_dns_cnt, SMEM_DNS_TH, THREADS_USED_DNS_OUT);
     printf("  %-10s  %10d  %12d  %10d\n",
-           "Full",  blksmem_ful_cnt_all[selected_ri], TILE_SIZE_M * TILE_SIZE_M, 32);
+           "Full",  blksmem_ful_cnt, TILE_SIZE_M * TILE_SIZE_M, 32);
     printf("\n");
     printf("--------------------------------------------------------------------------------\n");
 

@@ -11,6 +11,9 @@ import lightgbm as lgb
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from ML_method.features import HARDWARE
+
 BIN = ROOT / "bin"
 FLEX = BIN / "flexspgemm"
 
@@ -18,11 +21,19 @@ FLEX = BIN / "flexspgemm"
 SHAPES = [(m, n) for m in (8, 16, 32) for n in (8, 16, 32)]
 CONFIGS = [f"{m}x{n}@{k}/8" for m, n in SHAPES for k in range(9)]
 CANDIDATES = np.array(
-    [[m, n, k, max(1, m * m * k // 8)] for m, n in SHAPES for k in range(9)], np.float32
+    [[m, n, k, m * m * k // 8] for m, n in SHAPES for k in range(9)], np.float32
 )
 RELATIVE = (0, 1, 2, 4, 14, 15, 16, 18, 28, 29, 30)
-# FP64 Tensor TFLOPS, bandwidth (GB/s), SM count, shared KiB/SM, L2 MiB at training.
-HARDWARE = (19.49, 1555.2, 108, 164, 40)
+HARDWARE_FEATURES = [
+    HARDWARE[k]
+    for k in (
+        "fp64_tc_tflops",
+        "mem_bandwidth_gbs",
+        "sm_count",
+        "shared_mem_per_sm_kb",
+        "l2_cache_mb",
+    )
+]
 
 
 def load_model():
@@ -37,7 +48,7 @@ def predict(model, features):
     relative = stats / np.maximum(1e-12, stats.mean(axis=1, keepdims=True))
     x = np.empty((len(raw), 9, 9, 330), dtype=np.float32)
     x[:, :, :, :279] = raw[:, None, None, :]
-    x[:, :, :, 279:284] = HARDWARE
+    x[:, :, :, 279:284] = HARDWARE_FEATURES
     x[:, :, :, 284:288] = CANDIDATES.reshape(1, 9, 9, 4)
     x[:, :, :, 288:319] = tiles[:, :, None, :]
     x[:, :, :, 319:] = relative[:, :, None, :]
@@ -49,18 +60,17 @@ def build(baselines=False, jobs=4):
     targets = [FLEX]
     if baselines:
         targets.extend([BIN / "TileSpGEMM", BIN / "spECK"])
-    if (ROOT / "build").is_dir() or any(not path.is_file() for path in targets):
-        subprocess.run(
-            ["make", "-s", f"-j{jobs}", *(p.relative_to(ROOT) for p in targets)],
-            cwd=ROOT,
-            check=True,
-            stdout=sys.stderr,
-        )
+    subprocess.run(
+        ["make", "-s", f"-j{jobs}", *(p.relative_to(ROOT) for p in targets)],
+        cwd=ROOT,
+        check=True,
+        stdout=sys.stderr,
+    )
 
 
-def profile(model, path, gpu, right=None, runner=subprocess.run):
+def profile(model, path, gpu, right=None, runner=subprocess.run, passes=5):
     result = runner(
-        [FLEX, "--features"],
+        [FLEX, "--features", str(passes)],
         input=str(path) + ("\t" + str(right) if right else "") + "\n",
         text=True,
         stdout=subprocess.PIPE,
@@ -70,7 +80,7 @@ def profile(model, path, gpu, right=None, runner=subprocess.run):
     rows, nnz, extraction, *values = result.stdout.split()
     config = predict(model, values)[0]
     timings = []
-    for _ in range(9):
+    for _ in range(passes):
         start = perf_counter()
         predict(model, values)
         timings.append((perf_counter() - start) * 1000)

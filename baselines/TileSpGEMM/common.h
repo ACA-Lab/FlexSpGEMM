@@ -74,7 +74,6 @@
 
 #define DEBUG 1
 
-#define REPEAT_NUM 1
 
 #ifndef TIMING
 #define TIMING 1

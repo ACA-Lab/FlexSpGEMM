@@ -11,16 +11,18 @@
 
 static int conversion_time(const char *path) {
     Csr input(path);
-    SMatrix a{};
-    input.bind(a);
-    const double t0 = omp_get_wtime();
-    csr2tile_row_major(&a);
-    const double elapsed = 1000 * (omp_get_wtime()-t0);
-    if (a.numtile <= 0 || a.tile_nnz[a.numtile] != a.nnz) return 6;
-    printf("%d,%d,%d,%d,%.6f\n",a.m,a.nnz,a.numtile,omp_get_max_threads(),elapsed);
-    matrix_destroy(&a);
-    free(a.tile_rowidx);
-    return 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        SMatrix a{};
+        input.bind(a);
+        const double t0 = omp_get_wtime();
+        csr2tile_row_major(&a);
+        const double elapsed = 1000 * (omp_get_wtime() - t0);
+        if (a.numtile <= 0 || a.tile_nnz[a.numtile] != a.nnz) return 6;
+        if (pass == 1)
+            printf("%d,%d,%d,%d,%.6f\n", a.m, a.n, a.nnz, omp_get_max_threads(), elapsed);
+        matrix_destroy(&a);
+        free(a.tile_rowidx);
+    }
     return 0;
 }
 
