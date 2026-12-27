@@ -12,7 +12,7 @@ SPECK = baselines/spECK
 
 .PHONY: all clean FORCE
 .DELETE_ON_ERROR:
-all: bin/flexspgemm bin/TileSpGEMM bin/spECK
+all: bin/flexspgemm bin/TileSpGEMM bin/spECK build/inference.so
 
 bin build:
 	mkdir -p $@
@@ -24,7 +24,10 @@ build/config: FORCE | build
 build/%.o: src/%.cu Makefile build/config | build
 	$(NVCC) $(CUDAFLAGS) -c $< -o $@
 
+build/features.o build/inference.o: private CUDAFLAGS += -Xcompiler=-fPIC
 build/features.o: src/csr.hpp
+build/inference.so: build/inference.o build/features.o
+	$(NVCC) $(CUDAFLAGS) --shared $^ -o $@
 
 # Keep the tiling and execution mode compile-time constants within each object.
 kernel_FLAGS = -DFLEX_HYBRID -DCHECK_RESULT=$(CHECK_RESULT)
@@ -55,4 +58,4 @@ bin/spECK: $(SPECK_OBJS) | bin
 	$(NVCC) $(CUDAFLAGS) $^ -o $@
 
 clean:
-	rm -f build/config build/*.o bin/flexspgemm bin/TileSpGEMM bin/spECK
+	rm -f build/config build/*.o build/inference.so bin/flexspgemm bin/TileSpGEMM bin/spECK

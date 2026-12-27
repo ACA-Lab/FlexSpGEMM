@@ -355,14 +355,10 @@ def ablation(df):
 
 
 def accuracy(df, device):
-    from ML_method.features import features
     from ML_method.LLM.run import predict as llm
     from ML_method.SVM.run import predict as svm
 
-    samples = []
-    for name in df.matrix:
-        log.info("Feature Extraction %s", name)
-        samples.append(features(name))
+    samples = list(df.matrix)
     llm_log = RawLog(device.folder, "LLM", "predictions")
     with llm_log.path.open("w") as f, redirect_stdout(f), redirect_stderr(f):
         predictions = list(llm(samples, device.args.gpus[0]))
@@ -371,7 +367,13 @@ def accuracy(df, device):
     choices = {
         "LightGBM": df.config,
         "LLM": predictions,
-        "SVM": list(svm(samples, runner=RawLog(device.folder, "SVM", "predictions"))),
+        "SVM": list(
+            svm(
+                samples,
+                gpu=device.args.gpus[0],
+                runner=RawLog(device.folder, "SVM", "predictions"),
+            )
+        ),
     }
     for method, configs in choices.items():
         log.info("%s %s", method, dict(zip(df.matrix, configs)))
@@ -468,7 +470,7 @@ def result_folder(output, figure):
 def profile_inputs(model, pairs, device, profiles, figure):
     rows = []
     for name, kind in pairs:
-        pair = (name, kind)
+        pair = (name, kind, figure == 12)
         raw = device.archive(pair, "FlexSpGEMM", f"{name}_{kind}")
         if pair not in profiles:
             log.info("Feature Extraction %s %s", name, kind)
@@ -478,11 +480,9 @@ def profile_inputs(model, pairs, device, profiles, figure):
                 ROOT / a,
                 device.gpu(name),
                 None if a == b else ROOT / b,
-                runner=raw,
-                passes=device.passes,
+                log_path=raw.path,
+                passes=device.passes if figure == 12 else 0,
             )
-            with raw.path.open("a") as f:
-                print(name, kind, profiles[pair]["config"], file=f)
             # Later measurements append to the same file.
             raw.profile_log = raw.path.read_bytes()
         info = profiles[pair]

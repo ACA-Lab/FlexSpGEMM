@@ -1,6 +1,19 @@
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <thrust/device_vector.h>
+#include <thrust/transform_reduce.h>
+
+struct RowLength {
+    const int *ptr;
+    __device__ unsigned long long operator()(int k) const { return ptr[k + 1] - ptr[k]; }
+};
+
+unsigned long long count_products(int nnz, const int *idx, int rows, const int *ptr) {
+    thrust::device_vector<int> columns(idx, idx + nnz), offsets(ptr, ptr + rows + 1);
+    return thrust::transform_reduce(columns.begin(), columns.end(), RowLength{offsets.data().get()},
+                                    0ULL, thrust::plus<unsigned long long>());
+}
 
 int extract_features(int passes);
 using Runner = int(int, char **);

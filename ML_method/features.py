@@ -1,12 +1,14 @@
 """Matrix features and hardware parameters for tile selection."""
 
 import argparse
+import ctypes as ct
+import subprocess
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
-from scipy.io import mmread
-from scipy.sparse import csr_matrix
 
-from data.download import TEST, catalog
+from data.download import catalog
 
 # NVIDIA A100-SXM4-80GB
 HARDWARE = {
@@ -31,112 +33,88 @@ SHAPES = [
 ]
 
 
-def stats(prefix, x):
-    avg, std = x.mean(), x.std()
-    return {
-        prefix + "_avg": round(avg, 4),
-        prefix + "_max": x.max(),
-        prefix + "_min": x.min(),
-        prefix + "_std": round(std, 4),
-        prefix + "_cv": round(std / avg, 4),
-    }
-
-
-def tile_stats(tiles, capacity):
-    counts = tiles.data
-    rows = np.diff(tiles.indptr)
-    hist = np.histogram(counts, [1, 2, 4, 8, 16, 32, 64, 128, np.inf])[0]
-    bins = ["1", "2_4", "4_8", "8_16", "16_32", "32_64", "64_128", "128_plus"]
-    return dict(
-        numtile=tiles.nnz,
-        tile_density=round(tiles.nnz / np.prod(tiles.shape), 6),
-        **stats("nnz_per_tile", counts),
-        tile_fill_avg=round(counts.mean() / capacity, 6),
-        tile_fill_max=round(counts.max() / capacity, 6),
-        **stats("tiles_per_row", rows),
-        empty_row_ratio=round(np.mean(rows == 0), 6),
-        **{"hist_" + k: v for k, v in zip(bins, hist)},
+def feature_names():
+    names = ["rows", "cols", "nnz", "density", "avg_nnz_per_row"]
+    tile = [
+        "numtile",
+        "tile_density",
+        *(f"nnz_per_tile_{k}" for k in ("avg", "max", "min", "std", "cv")),
+        "tile_fill_avg",
+        "tile_fill_max",
+        *(f"tiles_per_row_{k}" for k in ("avg", "max", "min", "std", "cv")),
+        "empty_row_ratio",
+        *(
+            f"hist_{k}"
+            for k in ("1", "2_4", "4_8", "8_16", "16_32", "32_64", "64_128", "128_plus")
+        ),
+    ]
+    product = [
+        "sml",
+        "lrg",
+        "dns",
+        "ful",
+        "numblkC",
+        "total_flops",
+        "avg_matchedcnt",
+        "max_matchedcnt",
+        "max_flops_per_tile",
+    ]
+    names.extend(
+        f"{prefix}_{m}_{n}_{k}"
+        for prefix in ("p9", "p9_AT")
+        for m, n in SHAPES
+        for k in tile
     )
+    names.extend(f"pC_m{m}_{k}" for m in (8, 16, 32) for k in product)
+    return names
 
 
-def product_stats(tiles, m):
-    capacity = m * m
-    total = tiles.sum(axis=0) @ tiles.sum(axis=1)
-    weights = tiles.copy()
-    weights.data = tiles.data.astype(np.float32)
-    work = (weights @ weights).data
-    empty = capacity * np.exp(-work / (m * capacity))
-    full = np.count_nonzero(empty < capacity / 16)
-    dense = np.count_nonzero(empty < capacity / 8) - full
-    large = np.count_nonzero(empty < capacity * 7 / 8) - dense - full
-    pattern = tiles.copy()
-    pattern.data.fill(1)
-    matches = (pattern @ pattern).data
-    return {
-        "sml": 0,
-        "lrg": large,
-        "dns": dense,
-        "ful": full,
-        "numblkC": len(work),
-        "total_flops": total.item(),
-        "avg_matchedcnt": float(f"{np.float32(matches.mean()):.2f}"),
-        "max_matchedcnt": matches.max(),
-        "max_flops_per_tile": work.max(),
-    }
+ROOT = Path(__file__).resolve().parents[1]
+INFERENCE = ROOT / "build/inference.so"
 
 
-def aggregate(a, m, n, values):
-    shape = ((a.shape[0] + m - 1) // m, (a.shape[1] + n - 1) // n)
-    row, col = a.row // m, a.col // n
-    tiles = csr_matrix((values, (row, col)), shape=shape)
-    if m == n:
-        # Reproduce the checkpoint probe's first-encounter order for FP32 accumulation.
-        _, first = np.unique(row.astype(np.int64) * shape[1] + col, return_index=True)
-        order = first.argsort()
-        tiles = csr_matrix(
-            (tiles.data[order], tiles.indices[order], tiles.indptr), shape=shape
-        )
-    return tiles
+@lru_cache(maxsize=1)
+def inference_library():
+    lib = ct.CDLL(str(INFERENCE))
+    common = [ct.c_int, ct.c_void_p]
+    lib.lightgbm.argtypes = (
+        common
+        + [ct.c_int, ct.c_void_p]
+        + [ct.c_int] * 2
+        + [ct.c_char_p] * 2
+        + [ct.c_void_p] * 6
+    )
+    lib.svm.argtypes = common + [ct.c_int] * 4 + [ct.c_double] + [ct.c_void_p] * 11
+    lib.prompt.argtypes = [ct.c_int, ct.c_char_p] + [ct.c_void_p] * 5
+    lib.lightgbm.restype = lib.svm.restype = lib.prompt.restype = ct.c_char_p
+    return lib
 
 
-def features(name):
-    a = mmread(TEST / f"{name}.mtx").tocsr().tocoo()
-    rows, cols = a.shape
-    result = {
-        "rows": rows,
-        "cols": cols,
-        "nnz": a.nnz,
-        "density": float(f"{a.nnz / (rows * cols):.6e}"),
-        "avg_nnz_per_row": round(a.nnz / rows, 2),
-    }
-    base = aggregate(a, 8, 8, np.ones(a.nnz, np.int32))
-    del a
-    blocks = {}
-    for m, n in SHAPES:
-        tiles = (
-            base if m == n == 8 else aggregate(base.tocoo(), m // 8, n // 8, base.data)
-        )
-        blocks[f"p9_{m}_{n}"] = tile_stats(tiles, m * n)
-        blocks[f"p9_AT_{n}_{m}"] = tile_stats(tiles.T.tocsr(), m * n)
-        if m == n:
-            blocks[f"pC_m{m}"] = product_stats(tiles, m)
-    for prefix in ("p9", "p9_AT"):
-        for m, n in SHAPES:
-            key = f"{prefix}_{m}_{n}"
-            result.update({key + "_" + k: float(v) for k, v in blocks[key].items()})
-    for m in (8, 16, 32):
-        result.update(
-            {f"pC_m{m}_" + k: float(v) for k, v in blocks[f"pC_m{m}"].items()}
-        )
-    result.update(HARDWARE)
-    return result
+def gpu_predict(method, gpu, samples, dimensions, arrays):
+    labels = np.empty(samples, dtype=np.int32)
+    fn = getattr(inference_library(), method)
+    inputs = [np.ascontiguousarray(a) for a in arrays]
+    error = fn(
+        gpu,
+        ct.c_void_p(labels.ctypes.data),
+        *dimensions,
+        *(ct.c_void_p(a.ctypes.data) for a in inputs),
+    )
+    if error:
+        raise RuntimeError(error.decode())
+    return labels
 
 
 def run(predict):
     parser = argparse.ArgumentParser()
     parser.add_argument("--names", nargs="+", choices=catalog(), metavar="MATRIX")
-    names = parser.parse_args().names or [
+    parser.add_argument("--gpu", type=int, default=0)
+    args = parser.parse_args()
+    names = args.names or [
         name for name, row in catalog().items() if "8" in row["figures"].split()
     ]
-    for name, choice in zip(names, predict([features(name) for name in names])):
+    subprocess.run(
+        ["make", "-s", str(INFERENCE.relative_to(ROOT))], cwd=ROOT, check=True
+    )
+    for name, choice in zip(names, predict(names, gpu=args.gpu)):
         print(name, choice, flush=True)

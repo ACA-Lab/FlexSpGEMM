@@ -28,6 +28,8 @@
 #include <thrust/scan.h>
 #include <thrust/sort.h>
 
+unsigned long long count_products(int nnz, const int *idx, int rows, const int *ptr);
+
 namespace FLEX_VARIANT {
 #include "common.h"
 #include "utils_cuda_scan.h"
@@ -47,10 +49,7 @@ using Clock = std::chrono::steady_clock;
 static unsigned long long product_count(const Csr &a, const Csr &b) {
     if (a.cols != b.rows)
         throw std::runtime_error("A.cols != B.rows");
-    unsigned long long products = 0;
-    for (int c : a.idx)
-        products += b.ptr[c + 1] - b.ptr[c];
-    return products;
+    return count_products(a.nnz, a.idx.data(), b.rows, b.ptr.data());
 }
 
 void selected(const std::string &left, const std::string &right, int tau8) {
@@ -210,15 +209,10 @@ static int standalone(int argc, char **argv) {
         matrixB->value = matrixA->value;
     }
 
-    // calculate bytes and flops consumed
-    unsigned long long int nnzCub = 0;
-    for (int i = 0; i < matrixA->nnz; i++) {
-        int rowidx = matrixA->columnindex[i];
-        nnzCub += matrixB->rowpointer[rowidx + 1] - matrixB->rowpointer[rowidx];
-    }
+    const auto nnzCub = count_products(matrixA->nnz, matrixA->columnindex, matrixB->m, matrixB->rowpointer);
 
     printf("\n[Preprocessing]\n");
-    printf("  NNZ Upper Bound (nnzCub) : %lld\n", nnzCub);
+    printf("  NNZ Upper Bound (nnzCub) : %llu\n", nnzCub);
     const char *csr2tile_backend_name = use_gpu ? "GPU" : "CPU";
     printf("  CSR2Tile Backend         : %s\n", csr2tile_backend_name);
 

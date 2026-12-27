@@ -27,6 +27,8 @@ The example computes $A^2$ for [bundle1](data/test/bundle1.mtx) in double precis
 
 ## Tile selection
 
+LightGBM, SVM and LLM extract features and run inference on the GPU. Use `--gpu` to select the device (default 0).
+
 ```bash
 conda env create -f environment.yml
 conda activate FlexSpGEMM

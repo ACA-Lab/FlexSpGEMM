@@ -5,14 +5,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from time import perf_counter
 
 import lightgbm as lgb
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from ML_method.features import HARDWARE
+from ML_method.features import HARDWARE, INFERENCE, gpu_predict
 
 BIN = ROOT / "bin"
 FLEX = BIN / "flexspgemm"
@@ -20,10 +19,6 @@ FLEX = BIN / "flexspgemm"
 
 SHAPES = [(m, n) for m in (8, 16, 32) for n in (8, 16, 32)]
 CONFIGS = [f"{m}x{n}@{k}/8" for m, n in SHAPES for k in range(9)]
-CANDIDATES = np.array(
-    [[m, n, k, m * m * k // 8] for m, n in SHAPES for k in range(9)], np.float32
-)
-RELATIVE = (0, 1, 2, 4, 14, 15, 16, 18, 28, 29, 30)
 HARDWARE_FEATURES = [
     HARDWARE[k]
     for k in (
@@ -37,27 +32,33 @@ HARDWARE_FEATURES = [
 
 
 def load_model():
-    return lgb.Booster(model_file=str(Path(__file__).with_name("model.txt")))
+    """Flatten the released numerical trees once, keeping thresholds in FP64."""
+    model = lgb.Booster(model_file=str(Path(__file__).with_name("model.txt")))
+    nodes, values = [], []
 
+    def visit(tree):
+        index = len(nodes)
+        if "leaf_value" in tree:
+            nodes.append((-1, 0, 0))
+            values.append(tree["leaf_value"])
+        else:
+            nodes.append(None)
+            values.append(tree["threshold"])
+            left = visit(tree["left_child"])
+            right = visit(tree["right_child"])
+            nodes[index] = (tree["split_feature"], left, right)
+        return index
 
-def predict(model, features):
-    """Score the 81 configurations in M, N, threshold order."""
-    raw = np.asarray(features, dtype=np.float32).reshape(-1, 279)
-    tiles = raw.reshape(-1, 9, 31)
-    stats = tiles[:, :, RELATIVE]
-    relative = stats / np.maximum(1e-12, stats.mean(axis=1, keepdims=True))
-    x = np.empty((len(raw), 9, 9, 330), dtype=np.float32)
-    x[:, :, :, :279] = raw[:, None, None, :]
-    x[:, :, :, 279:284] = HARDWARE_FEATURES
-    x[:, :, :, 284:288] = CANDIDATES.reshape(1, 9, 9, 4)
-    x[:, :, :, 288:319] = tiles[:, :, None, :]
-    x[:, :, :, 319:] = relative[:, :, None, :]
-    scores = model.predict(x.reshape(-1, 330), num_threads=1).reshape(-1, 81)
-    return np.take(CONFIGS, scores.argmax(axis=1))
+    roots = [visit(t["tree_structure"]) for t in model.dump_model()["tree_info"]]
+    return (
+        np.array(roots, np.int32),
+        np.array(nodes, np.int32),
+        np.array(values, np.float64),
+    )
 
 
 def build(baselines=False, jobs=4):
-    targets = [FLEX]
+    targets = [FLEX, INFERENCE]
     if baselines:
         targets.extend([BIN / "TileSpGEMM", BIN / "spECK"])
     subprocess.run(
@@ -68,29 +69,38 @@ def build(baselines=False, jobs=4):
     )
 
 
-def profile(model, path, gpu, right=None, runner=subprocess.run, passes=5):
-    result = runner(
-        [FLEX, "--features", str(passes)],
-        input=str(path) + ("\t" + str(right) if right else "") + "\n",
-        text=True,
-        stdout=subprocess.PIPE,
-        check=True,
-        env=dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)),
+def profile(model, path, gpu, right=None, log_path=None, passes=0):
+    roots, nodes, values = model
+    info = np.empty(2, np.int32)
+    extraction = np.empty(passes, np.float32)
+    inference = np.empty(passes, np.float32)
+    labels = gpu_predict(
+        "lightgbm",
+        gpu,
+        1,
+        (
+            passes,
+            inference.ctypes.data,
+            len(roots),
+            len(nodes),
+            os.fsencode(path),
+            os.fsencode(right) if right else None,
+            info.ctypes.data,
+            extraction.ctypes.data,
+        ),
+        (roots, nodes, values, np.array(HARDWARE_FEATURES, np.float64)),
     )
-    rows, nnz, extraction, *values = result.stdout.split()
-    config = predict(model, values)[0]
-    timings = []
-    for _ in range(passes):
-        start = perf_counter()
-        predict(model, values)
-        timings.append((perf_counter() - start) * 1000)
-    return {
-        "config": config,
-        "n(A)": int(rows),
-        "nnz(A)": int(nnz),
-        "Feature Extraction": float(extraction),
-        "LightGBM Inference": np.median(timings),
-    }
+    config = CONFIGS[labels[0]]
+    if log_path:
+        with log_path.open("a") as f:
+            print(f"GPU {gpu}", path, right or path, *info, config, file=f)
+            for a, b in zip(extraction, inference):
+                print("Feature Extraction", a, "LightGBM Inference", b, file=f)
+    result = {"config": config, "n(A)": int(info[0]), "nnz(A)": int(info[1])}
+    if passes:
+        result["Feature Extraction"] = float(np.median(extraction))
+        result["LightGBM Inference"] = float(np.median(inference))
+    return result
 
 
 def main():
