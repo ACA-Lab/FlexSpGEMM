@@ -694,7 +694,6 @@ __global__ void flexspgemm_step3_cuda_kernel_2level_quadwarp(const int *d_blkrow
     const int global_id = blockIdx.x * blockDim.x + threadIdx.x;
     const int global_quadwarp_id = global_id >> 3;
 
-    // TODO: Optimize
     __shared__ unsigned int s_maskc[QUADWARP_PER_BLOCK * TILE_SIZE_M * MaskNumC];
     __shared__ TILE_MASK_TYPE_B s_blkmaskB[QUADWARP_PER_BLOCK * TILE_SIZE_N * MaskNumB];
 
@@ -1401,7 +1400,6 @@ __global__ void flexspgemm_step3_cuda_kernel_2level_warp(const int *d_blkrowptrA
     const int global_id = blockIdx.x * blockDim.x + threadIdx.x;
     const int global_warp_id = global_id >> 5; //global_id / WARP_SIZE;
 
-    // TODO: Optimize
     __shared__ unsigned int s_maskc[WARP_PER_BLOCK * TILE_SIZE_M * MaskNumC];
     __shared__ TILE_MASK_TYPE_B s_blkmaskB[WARP_PER_BLOCK * TILE_SIZE_N * MaskNumB];
 
@@ -1778,7 +1776,6 @@ __global__ void flexspgemm_step3_cuda_kernel_dns_halfwarp(const int *d_blkrowptr
     const int global_id = blockIdx.x * blockDim.x + threadIdx.x;
     const int global_halfwarp_id = global_id >> 4; // global_id / HALFWARP_SIZE;
 
-    // TODO: Optimization
     __shared__ unsigned int s_maskc[HALFWARP_PER_BLOCK * TILE_SIZE_M * MaskNumC];
     __shared__ TILE_MASK_TYPE_B s_blkmaskB[HALFWARP_PER_BLOCK * TILE_SIZE_N * MaskNumB];
 
@@ -1836,7 +1833,6 @@ __global__ void flexspgemm_step3_cuda_kernel_dns_halfwarp(const int *d_blkrowptr
             }
         }
 
-        // TODO: support up to 16 * 24 = 384 rows, can be changed larger
         int nnzcnt[25] = {};
         int matchedcnt = 0;
 
@@ -1898,7 +1894,6 @@ __global__ void flexspgemm_step3_cuda_kernel_dns_halfwarp(const int *d_blkrowptr
                                 }
                             }
 
-                            // TODO: Threshold Optimization
                             if (nnztotala >= NNZTOTALA_FAST_TRACK_TH2)
                             {
 #pragma unroll
@@ -2041,11 +2036,7 @@ __global__ void flexspgemm_step3_cuda_kernel_dns_halfwarp(const int *d_blkrowptr
         d_blkid_smem_ful[pos + halfwarp_lane_id] = s_blkid_smem_ful_local[halfwarp_lane_id];
 }
 
-/*
-    THREADS_USED: e.g., TNY -> 16, SML -> 16, LRG -> 32;
-    !!! THREADS_USED should <= 32, otherwise intersection_binarysearch_kernel() will output wrong results !!!
-    TODO: Support THREADS_USED > 32
-*/
+// intersection_binarysearch_kernel requires THREADS_USED to fit in one warp.
 template <int SMEM_MATNNZ, int THREADS_USED = TILE_SIZE_M, int BUFFER_SIZE = 16>
 __global__ void flexspgemm_step4_cuda_sparse_kernel_adaptive_warp(int *d_blkrowptrA,
                                                                         const int *__restrict__ d_blkcolidxA,
@@ -2187,7 +2178,6 @@ __global__ void flexspgemm_step4_cuda_sparse_kernel_adaptive_warp(int *d_blkrowp
     else
     {
 
-        // TODO: to support THREADS_USED > 32, should we change the pointer of s_matchedcnt_local?
         specres = intersection_binarysearch_kernel(d_blkcolidxA, abase, astop, lena,
                                                    d_blkrowidxB, bbase, bstop, lenb,
                                                    s_matched_posa_local, s_matched_posb_local,

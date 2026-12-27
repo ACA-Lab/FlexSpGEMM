@@ -46,7 +46,7 @@ template <class Predict> void measure(Predict predict, int passes, float *ms, in
     check(cudaMemcpy(label, out, sizeof(int), cudaMemcpyDeviceToHost));
 }
 
-// C_62 input: matrix features, hardware, candidate, tile features, relative statistics.
+// Each LightGBM input row represents one tile shape and density threshold.
 __global__ void candidates(const double *input, float *rows) {
     constexpr int relative[] = {0, 1, 2, 4, 14, 15, 16, 18, 28, 29, 30};
     int id = blockIdx.x, tile = id / 9, k = threadIdx.x;

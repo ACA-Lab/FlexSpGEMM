@@ -25,7 +25,7 @@ def seed(*args):
 
 
 def graph500(n, key):
-    # Same edge order, 1M batches and independent permutation as AE original_ab_generator.
+    # Generate the vertex permutation independently of the edge sequence.
     scale = (n - 1).bit_length()
     vertices = 1 << scale
     perm = (

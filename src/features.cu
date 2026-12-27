@@ -303,7 +303,7 @@ __global__ void write_tiles(Grid g, int nr, int nc, int z, int q, const Moments 
     }
 }
 
-// Preserve the probe's first-encounter order for FP32 accumulation.
+// Accumulate in first-occurrence order to preserve FP32 rounding.
 __global__ void first_entry(Matrix a, Grid g, int m, int *first, int2 *tiles, const int *length) {
     int r = blockIdx.x;
     for (int j = g.ptr[r] + threadIdx.x; j < g.ptr[r + 1]; j += blockDim.x) {

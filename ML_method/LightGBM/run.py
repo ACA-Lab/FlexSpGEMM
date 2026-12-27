@@ -1,4 +1,4 @@
-"""Select the tile shape and density threshold with the released C_62 ranker."""
+"""Select the tile shape and density threshold with LightGBM."""
 
 import argparse
 import os
