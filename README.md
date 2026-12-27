@@ -73,4 +73,4 @@ python scripts/run.py --all --baselines --gpus 0
 
 Each `results/figure_<number>/` contains the CSV, `run.log` and `raw_logs/`. Previous runs are kept in `results/archive/`. Throughput is in GFLOPS, time in milliseconds and accuracy in percent.
 
-The MOSparse authors do not wish to make their code public, so we exclude it from this repository. You can reach MOSparse authors via email.
+The MOSparse authors do not wish to make their code public, so we exclude it from this repository. You can contact the authors of MOSparse to request access to their code.

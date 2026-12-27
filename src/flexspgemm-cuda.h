@@ -4016,7 +4016,7 @@ void flexspgemm(SMatrixA *matrixA,
 
     int numblkC = 0;
     int nnzC = 0;
-    double flexspgemm_time = 0;
+    ProductTimer timer;
 
     if (FLEX_TENSOR_ONLY) tc_threshold = 0;
     check_cuda(cudaMemcpyToSymbol(d_SMEM_LRG_TH, &tc_threshold, sizeof(int)));
@@ -4042,14 +4042,10 @@ void flexspgemm(SMatrixA *matrixA,
     check_cuda(cudaMalloc((void **)&d_blksmem_dns_cnt, 1 * sizeof(int)));
     check_cuda(cudaMalloc((void **)&d_blksmem_ful_cnt, 1 * sizeof(int)));
 
-    // Warm up once, then report the second product.
-    for (int ri = 0; ri < 2; ++ri)
+    for (int ri = 0; !timer.done(); ++ri)
     {
-        // call cuda kernel
-        struct timeval tstart, tend;
         struct timeval t1, t2;
-        cudaDeviceSynchronize();
-        gettimeofday(&tstart, NULL);
+        timer.begin();
 
 #if TIMING
         gettimeofday(&t1, NULL);
@@ -4543,12 +4539,10 @@ void flexspgemm(SMatrixA *matrixA,
 
 #endif
 
-        check_cuda(cudaDeviceSynchronize());
-        gettimeofday(&tend, NULL);
-        flexspgemm_time = (tend.tv_sec - tstart.tv_sec) * 1000.0 + (tend.tv_usec - tstart.tv_usec) / 1000.0;
+        timer.end(*time_symbolic, *time_numeric, *time_malloc);
 
 #if CHECK_RESULT
-        if (standalone && ri == 1)
+        if (standalone && timer.done())
         {
             matrixC->numtile = numblkC;
             matrixC->nnz = nnzC;
@@ -4599,6 +4593,7 @@ void flexspgemm(SMatrixA *matrixA,
 
     *nnzC_computed = nnzC;
     *compression_rate = (double)nnzCub / (double)(*nnzC_computed);
+    const double flexspgemm_time = timer.median({time_symbolic, time_numeric, time_malloc});
     *time_flexspgemm = flexspgemm_time;
     *gflops_flexspgemm = 2.0 * (double)nnzCub / (flexspgemm_time * 1e6);
 

@@ -278,18 +278,16 @@ int spgemm_cusparse_device_compare(const int mA,
                       CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
                       CUSPARSE_INDEX_BASE_ZERO,
                       valueType));
-    struct timeval t1, t2;
-    for (int pass = 0; pass < 2; ++pass) {
+    ProductTimer timer;
+    while (!timer.done()) {
         check_cusparse(cusparseCreateCsr(&matC, mA, nB, 0, nullptr, nullptr, nullptr,
                           CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I, CUSPARSE_INDEX_BASE_ZERO, valueType));
-        check_cuda(cudaDeviceSynchronize());
-        gettimeofday(&t1, NULL);
+        timer.begin();
         spgemm_cusparse_executor(handle, matA, mA, nA, nnzA, d_csrRowPtrA, d_csrColIdxA, d_csrValA,
                                  matB, mB, nB, nnzB, d_csrRowPtrB, d_csrColIdxB, d_csrValB,
                                  matC, mC, nC, nnzC, &d_csrRowPtrC, &d_csrColIdxC, &d_csrValC);
-        check_cuda(cudaDeviceSynchronize());
-        gettimeofday(&t2, NULL);
-        if (pass == 0) {
+        timer.end();
+        if (!timer.done()) {
             cusparseDestroySpMat(matC);
             cudaFree(d_csrRowPtrC);
             cudaFree(d_csrColIdxC);
@@ -297,7 +295,7 @@ int spgemm_cusparse_device_compare(const int mA,
         }
     }
     printf("  Status                   : Completed.\n");
-    double time_cuda_spgemm = (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
+    const double time_cuda_spgemm = timer.median();
     *time_segmerge = time_cuda_spgemm;
     if (!*nnzC && nnzCub) ret = -1;
     *compression_rate = *nnzC ? (double)nnzCub / (double)*nnzC : 0;

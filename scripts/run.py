@@ -84,6 +84,13 @@ class RawLog:
         return result
 
 
+def product_runs(raw, binary, gpu, data, args, passes):
+    for i in range(passes):
+        with raw.path.open("a") as f:
+            print(f"[pass {i + 1}]", file=f)
+        yield run_binary(raw, binary, gpu, data, args, threads=8)
+
+
 def baseline(gpu, raw, method, name, kind, count, passes):
     binary = FLEX if method == "cuSPARSE" else BIN / method
     a, b = operands(name, kind)
@@ -93,10 +100,7 @@ def baseline(gpu, raw, method, name, kind, count, passes):
         flags = ["-d", "0", "-aat", "0"] if method == "TileSpGEMM" else []
         args, data = flags + ([a] if a == b else [a, b]), ""
     times = []
-    for i in range(passes):
-        with raw.path.open("a") as f:
-            print(f"[pass {i + 1}]", file=f)
-        result = run_binary(raw, binary, gpu, data, args, threads=8)
+    for result in product_runs(raw, binary, gpu, data, args, passes):
         if result.returncode or "[NOT PASSED]" in result.stdout:
             log.warning(
                 "%s %s %s failed (exit %d) %s",
@@ -217,12 +221,13 @@ class DeviceStudy:
         sweep = mode == "grid"
         line = f"{a} {b}" + ("" if sweep else f" {tau}") + "\n"
         args = ["--tile", str(m), str(n), "--" + mode]
-        output = execute(raw, FLEX, gpu, line * self.passes, args)
         marker = "AB_RESULT " if sweep else "RESULT "
-        records = [
-            list(map(float, l.split()[1:])) for l in output if l.startswith(marker)
-        ]
-        totals = np.array(records).reshape(self.passes, 9 if sweep else 3)
+        records = []
+        for result in product_runs(raw, FLEX, gpu, line, args, self.passes):
+            result.check_returncode()
+            row = next(l for l in result.stdout.splitlines() if l.startswith(marker))
+            records.append(list(map(float, row.split()[1:])))
+        totals = np.array(records)
         if sweep:
             log.info("%s %dx%d runtime (ms) %s", name, m, n, totals.tolist())
             return np.median(totals, axis=0).tolist()

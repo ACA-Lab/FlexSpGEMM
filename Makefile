@@ -38,13 +38,13 @@ bin/flexspgemm: build/main.o build/features.o $(KERNELS) | bin
 	$(NVCC) $(CUDAFLAGS) $^ -lcusparse -o $@
 
 # Preserve TileSpGEMM's warp-synchronous code generation.
-build/TileSpGEMM.o: $(TILE)/main.cu $(wildcard $(TILE)/*.h) src/csr.hpp src/utils_cuda_scan.h Makefile build/config | build
+build/TileSpGEMM.o: $(TILE)/main.cu $(wildcard $(TILE)/*.h) src/csr.hpp src/timing.hpp src/utils_cuda_scan.h Makefile build/config | build
 	$(NVCC) $(NVFLAGS) -arch=compute_61 -code=$(CUDA_ARCH) -DCHECK_RESULT=1 -DVALUE_TYPE=double -c $< -o $@
 
 bin/TileSpGEMM: build/TileSpGEMM.o | bin
 	$(NVCC) $(CUDAFLAGS) $^ -lcusparse -o $@
 
-build/spECK.o: $(SPECK)/main.cu src/csr.hpp
+build/spECK.o: $(SPECK)/main.cu src/csr.hpp src/timing.hpp
 build/Multiply.o: $(SPECK)/source/GPU/Multiply.cu
 build/memory.o: $(SPECK)/source/GPU/memory.cpp
 SPECK_OBJS = build/spECK.o build/Multiply.o build/memory.o

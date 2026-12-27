@@ -1,3 +1,4 @@
+#include "../../src/timing.hpp"
 #include"common.h"
 #include "../../src/csr.hpp"
 #include <memory>

@@ -1,3 +1,4 @@
+#include "timing.hpp"
 // Each compiled tile and execution mode owns its CUDA kernels and tile-dependent types.
 #include "csr.hpp"
 #include <array>

@@ -2722,13 +2722,11 @@ void tilespgemm(SMatrix *matrixA,
     cudaMalloc((void **)&d_blksmem_dns_cnt, 1 * sizeof(int));
     cudaMalloc((void **)&d_blksmem_ful_cnt, 1 * sizeof(int));
 
-    for (int ri = -1; ri <= 0; ++ri)
+    ProductTimer timer;
+    while (!timer.done())
     {
-        // call cuda kernel
-        struct timeval tstart, tend;
         struct timeval t1, t2;
-        cudaDeviceSynchronize();
-        gettimeofday(&tstart, NULL);
+        timer.begin();
 
 #if TIMING
         gettimeofday(&t1, NULL);
@@ -2836,11 +2834,7 @@ void tilespgemm(SMatrix *matrixA,
         cudaDeviceSynchronize();
         gettimeofday(&t2, NULL);
         *time_step1 += (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
-        if (ri == 0)
-        {
-            printf("step1 ----Calculate the number and tile-column index of tiles of matrixC---\n");
-            printf("step1 ---------------------- Runtime is  %.2f ms-------------------------\n", *time_step1);
-        }
+
 
 #endif
 
@@ -2977,11 +2971,7 @@ void tilespgemm(SMatrix *matrixA,
         cudaDeviceSynchronize();
         gettimeofday(&t2, NULL);
         *time_step2 = (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
-        if (ri == 0)
-        {
-            printf("\nstep2 --------Calculate the number of nonzeros of each tile of matrixC-----\n");
-            printf("step2 ---------------------- Runtime is  %.2f ms-------------------------\n", *time_step2);
-        }
+
 #endif
 
 #if TIMING
@@ -3093,22 +3083,14 @@ void tilespgemm(SMatrix *matrixA,
         cudaDeviceSynchronize();
         gettimeofday(&t2, NULL);
         *time_step3 = (t2.tv_sec - t1.tv_sec) * 1000.0 + (t2.tv_usec - t1.tv_usec) / 1000.0;
-        if (ri == 0)
-        {
-            printf("\nstep3 ---------Calculate the val&col of nonzeros of matrixC-------------\n");
-            printf("step3 ---------------------- Runtime is  %.2f ms------------------------\n", *time_step3);
-            printf("\n-----------------------Malloc uses %.2f ms-------------------------------\n", *time_malloc);
-        }
+
 
 #endif
 
-        cudaDeviceSynchronize();
-        gettimeofday(&tend, NULL);
-        double time = (tend.tv_sec - tstart.tv_sec) * 1000.0 + (tend.tv_usec - tstart.tv_usec) / 1000.0;
-        tile_spgemm_time = time;
+        timer.end(*time_step1, *time_step2, *time_step3, *time_malloc);
 
 #if CHECK_RESULT
-        if (ri == 0) {
+        if (timer.done()) {
             int *h_tile_nnz_C = (int *)malloc((numblkC + 1) * sizeof(int));
             int *h_tile_ptr_C = (int *)malloc((blkmA + 1) * sizeof(int));
             int *h_tile_columnidx_C = (int *)malloc(numblkC * sizeof(int));
@@ -3162,6 +3144,7 @@ void tilespgemm(SMatrix *matrixA,
 
     *nnzC_computed = nnzC;
     *compression_rate = (double)nnzCub / (double)(*nnzC_computed);
+    tile_spgemm_time = timer.median({time_step1, time_step2, time_step3, time_malloc});
     *time_tile = tile_spgemm_time;
     *gflops_tile = 2.0 * (double)nnzCub / (tile_spgemm_time * 1e6);
 
